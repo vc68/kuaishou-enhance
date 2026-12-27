@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.ksenhance"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
+
+    <application
+        android:allowBackup="false"
+        android:label="快手净化"
+        android:theme="@android:style/Theme.Material.Light">
+
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="快手去广告 + 搜索结果过滤已赞 + 搜索增强（关键词相关性过滤/去重/命中优先），可在模块内开关" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:label="快手净化">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".LogActivity"
+            android:exported="false"
+            android:label="运行日志" />
+
+        <provider
+            android:name=".ConfigProvider"
+            android:authorities="io.github.ksenhance.config"
+            android:exported="true" />
+    </application>
+</manifest>

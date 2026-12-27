@@ -1,0 +1,17 @@
+# 2026-12-27 23:19 首次修复 t4n.d 拆包后的问题（误判广告）
+# 现象：搜索 #Abracadabra 全部结果被删（ads=20），页面显示“无相关内容”
+# 原因：SearchItem.mCommercialAdKBoxType 默认 AdKBoxType.UNKNOWN（非 null），被当成广告
+12-27 23:19:40.722 search filtered src=converter ads=20 liked=0 irrelevant=0 dup=0 normal=20->0 kw=#Abracadabra class=SearchResultResponse
+12-27 23:19:44.077 search filtered src=converter ads=20 liked=0 irrelevant=0 dup=0 normal=20->0 kw=#Abracadabra class=SearchResultResponse
+12-27 23:19:47.494 search filtered src=converter ads=20 liked=0 irrelevant=0 dup=0 normal=20->0 kw=#Abracadabra class=SearchResultResponse
+12-27 23:19:49.623 search filtered src=converter ads=10 liked=0 irrelevant=0 dup=0 normal=10->0 kw=#Abracadabra class=SearchResultResponse
+
+# 2026-12-27 23:23 修复 mCommercialAdKBoxType 判断后（有效）
+# 搜索 #Abracadabra（视频 tag），4 页分别去掉已赞 10 / 6+1无关 / 6 / 4+3无关
+# 用户肉眼确认结果中不再出现已点赞的视频
+12-27 23:23:25.948 search filtered src=converter ads=0 liked=10 irrelevant=0 dup=0 normal=20->10 kw=#Abracadabra class=SearchResultResponse
+12-27 23:23:29.234 search filtered src=converter ads=0 liked=6 irrelevant=1 dup=0 normal=20->13 kw=#Abracadabra class=SearchResultResponse
+12-27 23:23:30.548 search filtered src=converter ads=0 liked=6 irrelevant=0 dup=0 normal=20->14 kw=#Abracadabra class=SearchResultResponse
+12-27 23:23:33.470 search filtered src=converter ads=0 liked=4 irrelevant=3 dup=0 normal=20->13 kw=#Abracadabra class=SearchResultResponse
+
+# 备注：ads=0 说明这几页本身没有广告卡，去广告路径尚未被这次测试覆盖
