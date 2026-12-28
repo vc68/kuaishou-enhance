@@ -5,9 +5,10 @@
 功能：
 
 1. **去广告**：过滤信息流 / 搜索结果里的广告视频与广告卡片。
-2. **搜索过滤已赞**：搜索结果里你已经点赞过的视频自动隐藏（不显示）。
-3. **搜索增强**：按搜索词做本地相关性过滤（只剔除明显不相干的结果）、同作者去重（可选）、命中词优先排序（可选）。
-4. **日志**：模块内「查看运行日志」或 adb 读取，供 AI/开发者排查。
+2. **屏蔽直播**：隐藏信息流 / 搜索结果里的直播卡片（正在直播、直播回放卡、热榜直播等）。
+3. **搜索过滤已赞**：搜索结果里你已经点赞过的视频自动隐藏（不显示）。
+4. **搜索增强**：按搜索词做本地相关性过滤（只剔除明显不相干的结果）、同作者去重（可选）、命中词优先排序（可选）。
+5. **日志**：模块内「查看运行日志」或 adb 读取，供 AI/开发者排查。
 
 > 「我 → 喜欢 / 赞过」等列表不会被过滤（只处理搜索结果响应）。
 
@@ -15,7 +16,7 @@
 
 ```
 ks-enhance/
-├─ dist/KsEnhance-1.0.0.apk      已签名安装包（debug 签名）
+├─ dist/KsEnhance-1.1.0.apk      已签名安装包（debug 签名）
 ├─ AGENTS.md                     ★ 给 AI / 接手开发者的入口（状态、命令、坑、待办）
 ├─ src/io/github/ksenhance/      模块源码（UI + Hook）
 ├─ stubs/                        仅编译用的旧版 Xposed API 桩（不打进 APK）
@@ -46,6 +47,7 @@ ks-enhance/
 |---|---|---|
 | 启用模块（总开关） | 开 | 关闭后全部功能不生效 |
 | 去广告 | 开 | 移除信息流 / 搜索中的广告视频（`QPhoto.getAdvertisement()!=null`）与广告卡片（`AD_PHOTO`、`TYPE_AD_*`、`mAdFeeds`、`getAdCardType()` 非空等） |
+| 屏蔽直播 | 开 | 移除列表里的直播 `QPhoto`（`isLiveStream()` 为真，即 `mEntity instanceof LiveStreamFeed`；或 `getLivePreviewModel()!=null`）以及搜索卡片类型 `LIVE_STREAM` / `HOT_LIVE_ITEM` / `LIVE_RECORD_CARD` / `TYPE_AD_BRAND_LIVE` |
 | 搜索过滤已赞 | 开 | 搜索响应 `SearchResultResponse.mNormalItems` 等列表里，`QPhoto.isLiked()` 为真的视频整项移除；聚合卡片只删已赞的那条 |
 | 关键词相关性过滤 | 开 | 用搜索词判断视频文案（caption + 作者名）是否明显不相干，明显不相干的隐藏；宽松策略（见下） |
 | 同作者去重 | 关 | 同一页/翻页里同一作者只保留第一条视频（换关键词或回到第一页会重置） |
@@ -78,9 +80,9 @@ ADB=/path/to/adb; D=192.168.2.107:5555
 - `module loaded: pkg=... proc=...`、`application ready: ...`
 - `hooked Gson.fromJson(JsonReader, Type)`、`hooked GsonResponseBodyConverter.convert`、`hooked okhttp3.Request$Builder.build`（哪一个安装失败会明确写 `failed`）
 - `search request keyword=... pcursor=... path=...`（详细日志）
-- `search filtered src=gson ads=.. liked=.. irrelevant=.. dup=.. normal=A->B kw=... class=...`（发生过滤时必记）
-- `search scan src=gson ads=0 liked=0 items=N kw=... class=...`（详细日志：每个搜索响应都记）
-- `ads removed=N src=.. type=...`（信息流等非搜索响应里删掉广告时）
+- `search filtered src=converter ads=.. live=.. liked=.. irrelevant=.. dup=.. normal=A->B kw=... adReasons={...} class=...`（发生过滤时必记）
+- `search scan src=converter ads=0 live=0 liked=0 items=N kw=... class=...`（详细日志：每个搜索响应都记）
+- `feed filtered ads=N live=M src=converter type=...`（信息流 / 非搜索响应里删掉广告或直播时）
 - `json type=xxx src=gson`（详细日志：每种响应类型只记一次，用来确认快手走的解析路径）
 
 如果某个功能不生效，先看日志里有没有 `module loaded` / `hooked ...`：没有就是模块没注入（作用域/强停）；有 `hooked` 但没有 `search scan` 就是搜索没走 Gson 的标准路径或接口变了，把日志发给开发者即可定位。
@@ -89,7 +91,7 @@ ADB=/path/to/adb; D=192.168.2.107:5555
 
 - Hook `retrofit2.converter.gson.GsonResponseBodyConverter.convert` 拿到已解析完成的响应对象（快手 Retrofit 实际返回 `t4n.d` 包装，`SearchResultResponse` 在其字段 `a`；`vzm.j` 看 `mChunkResponse`）；另加 `Gson.fromJson(JsonReader, Type)` 兜底。
 - 搜索响应 `SearchResultResponse` / chunk 包装 `vzm.j{mChunkResponse}`：过滤 `mNormalItems`、`mAtmosFeedSearchItems`、`mRecoItems`、`mItems` 里的 `SearchItem`。
-- 其他响应：递归（限深 5、限 4000 节点、跳过系统/三方类）删除列表里 `QPhoto` 广告（`getAdvertisement()!=null` / `isAd()`）及广告对象（`PhotoAdvertisement` / `InStreamAdInfo`）。
+- 其他响应：`filterDeep` 递归（限深 5、限 4000 节点、跳过系统/三方类）删除列表里 `QPhoto` 广告（`getAdvertisement()!=null` / `isAd()`）、`PhotoAdvertisement` / `InStreamAdInfo`，以及直播 `QPhoto`（`isLiveStream()` / `getLivePreviewModel()!=null`）。搜索响应里直播卡片按 `mItemType ∈ LIVE_*` 或 `mPhoto/mLivePhoto/mFeeds[0]` 是直播 `QPhoto` 判定。
 - 搜索关键词通过 hook 快手搜索请求方法 `gkm.w.f(path, map)` / `g.map` 的 `keyword` / `pcursor` 参数获取（OkHttp URL  Hook 保留为兜底），用于相关性判定、去重状态重置、命中排序。
 - 开关/日志通道：模块 App `ContentProvider`（`content://io.github.ksenhance.config`）：`get_config` / `log` / `get_logs` / `clear_logs`，800ms 缓存。
 
@@ -98,7 +100,7 @@ ADB=/path/to/adb; D=192.168.2.107:5555
 ```powershell
 # Windows（路径可在 build.ps1 顶部改）
 pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1
-# 输出 dist\KsEnhance-1.0.0.apk
+# 输出 dist\KsEnhance-1.1.0.apk
 ```
 
 依赖：JDK 17、Android SDK build-tools 35.0.0、platforms/android-35、`~/.android/debug.keystore`（alias `androiddebugkey`，密码 `android`）。

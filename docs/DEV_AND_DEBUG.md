@@ -66,8 +66,8 @@ adb -s $D shell "content call --uri content://io.github.ksenhance.config --metho
 | `json type=com.xxx src=converter` | 详细日志：每种响应类型首次出现（src 目前实测只有 `converter`，`Gson.fromJson` 没命中过） |
 | `search request keyword=#xxx pcursor= reset=true from=gkm.w.f:new` | 详细日志：主搜索请求的 path/keyword/pcursor |
 | `search scan src=converter ads=0 liked=0 items=20 kw=#xxx class=...SearchResultResponse` | 详细日志：搜索响应被识别但没过滤 |
-| `search filtered src=converter ads=0 liked=10 irrelevant=0 dup=0 normal=20->10 kw=#Abracadabra adReasons={...} class=SearchResultResponse` | 实际发生过滤（必记） |
-| `ads removed=N src=converter type=...` | 非搜索响应里删掉广告 |
+| `search filtered src=converter ads=0 live=0 liked=10 irrelevant=0 dup=0 normal=20->10 kw=#Abracadabra adReasons={...} class=SearchResultResponse` | 实际发生过滤（必记）；`live=` 是被屏蔽的直播卡数 |
+| `feed filtered ads=N live=M src=converter type=...` | 非搜索响应（信息流等）里删掉广告 / 直播 |
 | `config provider unavailable, using defaults: ...` | 读不到开关，回落默认值（全开） |
 
 **排查 Hook 没生效**：先看 `module loaded` 和 `hooked ...`。有 `module loaded` 没 `hooked GsonResponseBodyConverter` → converter 类名/包变了（看 `json type` 日志里的类型，可顺手 grep 快手 dex 确认转换器类）；有 `hooked` 但没 `search scan` → 搜索响应没走到这个转换器（看 `json type=` 里有没有新类型）；有 `search scan` 但 `items=0` → 响应字段改名（核对 `mNormalItems`）。
@@ -92,4 +92,5 @@ adb -s $D shell "content call --uri content://io.github.ksenhance.config --metho
 4. 模块里关掉「搜索过滤已赞」（等 1 秒）刷新搜索：已赞视频重新出现。
 5. 去广告：刷信息流 / 搜带广告词，确认 `ads removed=` 或 `search filtered ads=N adReasons={type:AD_PHOTO}`；没有广告卡时 `ads=0` 属正常。
 6. 相关性：换一个长词（如 `红烧肉做法`）搜，看 `irrelevant=N` 是否删掉明显不相干结果、是否误杀（误杀可在模块关「关键词相关性过滤」）。
-7. 检查 `logcat -d -b crash | tail` 无 ksenhance 崩溃；列表无错位/空白页异常。
+7. 屏蔽直播：刷首页信息流（发现/同城）与搜索结果，确认不再出现直播卡；日志出现 `feed filtered ... live=N` 或 `search filtered ... live=N`；在模块里关掉「屏蔽直播」后恢复。
+8. 检查 `logcat -d -b crash | tail` 无 ksenhance 崩溃；列表无错位/空白页异常。

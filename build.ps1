@@ -7,7 +7,7 @@ $AJ = "C:\devtools\android-sdk\platforms\android-35\android.jar"
 $KS = Join-Path $env:USERPROFILE ".android\debug.keystore"
 $JAVAC = "$JDK\bin\javac.exe"
 $JAVA = "$JDK\bin\java.exe"
-$APK_NAME = "KsEnhance-1.0.0.apk"
+$APK_NAME = "KsEnhance-1.1.0.apk"
 
 Set-Location $Root
 Remove-Item -Recurse -Force build, dist -ErrorAction SilentlyContinue
@@ -29,7 +29,7 @@ $classFiles = @(Get-ChildItem build\classes -Recurse -Filter *.class | ForEach-O
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
 Write-Host "[4/6] aapt2 link"
-& "$BT\aapt2.exe" link -o build\base.apk -I $AJ --manifest AndroidManifest.xml -A assets --min-sdk-version 28 --target-sdk-version 35 --version-code 1 --version-name 1.0.0
+& "$BT\aapt2.exe" link -o build\base.apk -I $AJ --manifest AndroidManifest.xml -A assets --min-sdk-version 28 --target-sdk-version 35 --version-code 2 --version-name 1.1.0
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link failed" }
 
 Write-Host "[5/6] package dex"

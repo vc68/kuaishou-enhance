@@ -96,3 +96,10 @@ vzm.j  // n/search/chunk/{path} 的流式 chunk 包装
 - 实测过滤日志（搜索 `#Abracadabra`，视频 tag/综合）：
   `search filtered src=converter ads=0 liked=10 irrelevant=0 dup=0 normal=20->10 kw=#Abracadabra class=SearchResultResponse`
   连续 4 页分别删掉已赞 10 / 6+1 无关 / 6 / 4+3 无关，用户肉眼确认已赞视频不再出现。
+
+
+## 7. 直播相关字段（v1.1.0 屏蔽直播）
+
+- `QPhoto.isLiveStream()` = `mEntity instanceof com.kuaishou.android.model.feed.LiveStreamFeed`（信息流里的直播卡/直播入口预览都用它）；`QPhoto.getLivePreviewModel()`（`com.kuaishou.android.live.model.LivePreviewModel`）非空也视为直播预览；`getLiveStreamId()` / `getLiveStreamIdStr()` / `getLiveBizType()` / `getLiveMainType()` / `isCloseLive()` / `isLiveStreamClip()`（直播切片/回放）可作更细判据。
+- 搜索里 `SearchItemType`：`LIVE_STREAM(1,6)`、`LIVE_RECORD_CARD(1,19)`（直播回放卡）、`TYPE_AD_BRAND_LIVE(1,36)`、`HOT_LIVE_ITEM(1,204)`、`TYPE_GOODS_LIVE_SLICE(1,39)`；`SearchItem.mLivePhoto`（`@c("live") QPhoto`）、`mIsFirstAutoPlayLiveItem`；`SearchResultResponse.mEntryLive`（`@c("entryLive") QPhoto`，直播入口，暂未处理）、`mHasLive`。
+- 菜谱：主 feed / 搜索响应里的直播卡都是 `QPhoto`（`isLiveStream()` 真）或在 `SearchItem` 里带 `mPhoto`/`mLivePhoto` 的直播 QPhoto；通用路径 `filterDeep` 按 `QPhoto.isLiveStream()` 删列表元素（含"包装对象里直接持有 QPhoto 字段"的 wrapper 整项删除）。`isLiveStreamClip()`（普通视频形态的直播切片）不删，避免误伤。

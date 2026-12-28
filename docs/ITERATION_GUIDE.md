@@ -28,11 +28,12 @@ GsonResponseBodyConverter.convert 返回 t4n.d 或 vzm.j 或其它模型
    ├─ findSearchResponse(result) 剥 t4n.d.a / vzm.j.mChunkResponse
    │      └─ 找到 SearchResultResponse -> handleSearchResponse
    │           ├─ 广告: adReason / stripAdFromItem
+   │           ├─ 直播: isLiveItem (LIVE_* 类型 / mPhoto / mLivePhoto / mFeeds[0] 是直播 QPhoto)
    │           ├─ 已赞: stripLikedFromItem (QPhoto.isLiked)
    │           ├─ 相关性: isRelevant(caption+userName, sKeyword)
    │           ├─ 去重: sSeenPhotoIds / sSeenAuthors
    │           └─ 命中排序: sortHitsFirst
-   └─ 其它响应 -> filterAdsDeep 递归删 QPhoto 广告 / PhotoAdvertisement / InStreamAdInfo
+   └─ 其它响应 -> filterDeep(doAds, doLive) 递归删 QPhoto 广告 / PhotoAdvertisement / InStreamAdInfo / 直播 QPhoto(isLiveStream)
 ```
 
 ## 加一个新开关（示例：只保留视频结果）
@@ -47,6 +48,7 @@ GsonResponseBodyConverter.convert 返回 t4n.d 或 vzm.j 或其它模型
 ## 常见改动点
 
 - **新增广告判定**：改 `Filter.adReason(Object item)`（SearchItem）或 `Filter.isPhotoAd(Object photo)`（QPhoto），新条件返回一个原因字符串，日志 `adReasons={}` 会直接统计。
+- **新增/收紧直播判定**：改 `Filter.isLivePhoto`（QPhoto）或 `Filter.isLiveItem`（SearchItem，`LIVE_ITEM_TYPES` 集合），通用路径在 `removeIfBlocked` 里统一删广告/直播。
 - **改相关性阈值**：改 `Filter.isRelevant()`；测试词如 `红烧肉做法`（长词）、`猫咪`（两字）、英文词 `autumn`。可仿照已有开关加“严格模式”。
 - **多抓一个关键词来源**：`Filter.onSearchRequest`（当前 `gkm.w.f/g`）之外，可在 `HookEntry` 加 hook `gkm.w` 的 `c`（`merchantSearchPicResult`）等，只需把 `map.get("keyword")` 交给 `onSearchRequest`。
 - **过滤新响应模型**：先开详细日志，复现后看 `json type=<类名> src=converter` 找到新模型；用 `tools/sig.py` 看字段（`python tools/sig.py <apk> <dex> 'L...;'`），再在 `Filter.onResult` 里加分支。

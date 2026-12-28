@@ -48,6 +48,11 @@ public final class Filter {
             "TYPE_AD_USER_CARD", "TYPE_AD_KBOX_CARD", "TYPE_AD", "AD"
     ));
 
+    /** 搜索卡片的直播类型（LIVE_STREAM=直播中，HOT_LIVE_ITEM=热榜直播，LIVE_RECORD_CARD=直播回放卡，TYPE_AD_BRAND_LIVE=品牌直播广告） */
+    private static final Set<String> LIVE_ITEM_TYPES = new HashSet<String>(Arrays.asList(
+            "LIVE_STREAM", "HOT_LIVE_ITEM", "LIVE_RECORD_CARD", "TYPE_AD_BRAND_LIVE"
+    ));
+
     /** 主搜索接口的 path 白名单（用于识别“真正的主搜索请求”，避免日志/反馈类接口误重置状态） */
     private static final Set<String> SEARCH_PATHS = new HashSet<String>(Arrays.asList(
             "new", "newest", "photo", "feed", "general", "user", "live", "atlas", "imGroup", "group",
@@ -261,6 +266,37 @@ public final class Filter {
         return adReason(item) != null;
     }
 
+    /** QPhoto 是否直播：mEntity instanceof LiveStreamFeed（isLiveStream），或带直播预览模型（getLivePreviewModel） */
+    public static boolean isLivePhoto(Object photo) {
+        if (photo == null) return false;
+        try {
+            Object v = call(photo, "isLiveStream");
+            if (Boolean.TRUE.equals(v)) return true;
+            Object pv = call(photo, "getLivePreviewModel");
+            if (pv != null) return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** SearchItem 是否直播卡片：mItemType 是直播类型，或 mPhoto / mLivePhoto / mFeeds 首项是直播 QPhoto */
+    private static boolean isLiveItem(Object item) {
+        if (item == null) return false;
+        try {
+            Object t = getF(item, "mItemType");
+            if (t != null && LIVE_ITEM_TYPES.contains(t.toString())) return true;
+            if (isLivePhoto(getF(item, "mPhoto"))) return true;
+            if (isLivePhoto(getF(item, "mLivePhoto"))) return true;
+            List feeds = asList(getF(item, "mFeeds"));
+            if (feeds != null && !feeds.isEmpty()) {
+                Object e = feeds.get(0);
+                if (isLivePhoto(e)) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     private static Object firstPhotoOf(Object item) {
         if (item == null) return null;
         Object p = getF(item, "mPhoto");
@@ -386,10 +422,12 @@ public final class Filter {
                 handleSearchResponse(searchResp, src);
                 return;
             }
-            if (!HookConfig.adBlock()) return;
-            int n = filterAdsDeep(result);
-            if (n > 0) {
-                HookLog.log("ads removed=" + n + " src=" + src + " type=" + c.getName());
+            boolean adBlock = HookConfig.adBlock();
+            boolean blockLive = HookConfig.blockLive();
+            if (!adBlock && !blockLive) return;
+            int[] removed = filterDeep(result, adBlock, blockLive);
+            if (removed[0] + removed[1] > 0) {
+                HookLog.log("feed filtered ads=" + removed[0] + " live=" + removed[1] + " src=" + src + " type=" + c.getName());
             } else if (HookConfig.debug() && isAppClass(c)) {
                 logTypeSeen(c, src);
             }
@@ -431,6 +469,7 @@ public final class Filter {
             sLastHandledAt = now;
 
             boolean adBlock = HookConfig.adBlock();
+            boolean blockLive = HookConfig.blockLive();
             boolean liked = HookConfig.searchLiked();
             boolean rel = HookConfig.searchRelevance();
             boolean dedupe = HookConfig.searchDedupe();
@@ -438,7 +477,7 @@ public final class Filter {
             boolean debug = HookConfig.debug();
             String kw = sKeyword;
 
-            int ads = 0, likedN = 0, relN = 0, dupN = 0;
+            int ads = 0, liveN = 0, likedN = 0, relN = 0, dupN = 0;
             java.util.LinkedHashMap<String, Integer> adReasons = debug ? new java.util.LinkedHashMap<String, Integer>() : null;
 
             List normal = asList(getF(resp, "mNormalItems"));
@@ -462,6 +501,10 @@ public final class Filter {
                         }
                     }
                     if (adBlock) ads += stripAdFromItem(it);
+                    if (blockLive && isLiveItem(it)) {
+                        liveN++;
+                        continue;
+                    }
                     if (liked) {
                         int[] st = stripLikedFromItem(it);
                         likedN += st[0];
@@ -522,6 +565,10 @@ public final class Filter {
                             continue;
                         }
                     }
+                    if (blockLive && isLiveItem(it)) {
+                        liveN++;
+                        continue;
+                    }
                     if (liked) {
                         int[] st = stripLikedFromItem(it);
                         likedN += st[0];
@@ -532,15 +579,15 @@ public final class Filter {
                 if (kept.size() != l.size()) replaceList(resp, fn, l, kept);
             }
 
-            int changed = ads + likedN + relN + dupN;
+            int changed = ads + liveN + likedN + relN + dupN;
             int afterNormal = normal == null ? 0 : normal.size();
             String extra = (adReasons != null && !adReasons.isEmpty()) ? (" adReasons=" + adReasons) : "";
             if (changed > 0) {
-                HookLog.log("search filtered src=" + src + " ads=" + ads + " liked=" + likedN
+                HookLog.log("search filtered src=" + src + " ads=" + ads + " live=" + liveN + " liked=" + likedN
                         + " irrelevant=" + relN + " dup=" + dupN + " normal=" + beforeNormal + "->" + afterNormal
                         + " kw=" + kw + extra + " class=" + resp.getClass().getSimpleName());
             } else if (debug) {
-                HookLog.log("search scan src=" + src + " ads=0 liked=0 items=" + beforeNormal
+                HookLog.log("search scan src=" + src + " ads=0 live=0 liked=0 items=" + beforeNormal
                         + " kw=" + kw + " class=" + resp.getClass().getName());
             }
         }
@@ -735,17 +782,18 @@ public final class Filter {
     private static final int MAX_DEPTH = 5;
     private static final int MAX_VISITED = 4000;
 
-    public static int filterAdsDeep(Object root) {
-        if (root == null) return 0;
-        int[] removed = new int[1];
+    /** @return int[2]：{0}=删掉的广告数 {1}=删掉的直播数 */
+    public static int[] filterDeep(Object root, boolean doAds, boolean doLive) {
+        int[] out = new int[2];
+        if (root == null) return out;
         IdentityHashMap<Object, Boolean> seen = new IdentityHashMap<Object, Boolean>();
-        scanAds(root, 0, seen, removed);
-        return removed[0];
+        scanDeep(root, 0, seen, out, doAds, doLive);
+        return out;
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
-    private static void scanAds(Object obj, int depth, IdentityHashMap<Object, Boolean> seen, int[] removed) {
-        if (obj == null || depth > MAX_DEPTH || removed[0] > 300 || seen.size() > MAX_VISITED) return;
+    private static void scanDeep(Object obj, int depth, IdentityHashMap<Object, Boolean> seen, int[] out, boolean doAds, boolean doLive) {
+        if (obj == null || depth > MAX_DEPTH || out[0] + out[1] > 300 || seen.size() > MAX_VISITED) return;
         if (obj instanceof List) {
             List list = (List) obj;
             if (list.isEmpty()) return;
@@ -759,15 +807,15 @@ public final class Filter {
                 if (e == null) continue;
                 Class<?> ec = e.getClass();
                 if (isPhotoObj(e)) {
-                    if (isPhotoAd(e) && removeAt(list, i)) removed[0]++;
+                    removeIfBlocked(list, i, e, out, doAds, doLive);
                 } else if (isPhotoAdvertisement(e)) {
-                    if (removeAt(list, i)) removed[0]++;
+                    if (doAds && removeAt(list, i)) out[0]++;
                 } else if (isAppClass(ec)) {
                     Object inner = directPhotoOf(e);
                     if (inner != null && isPhotoObj(inner)) {
-                        if (isPhotoAd(inner) && removeAt(list, i)) removed[0]++;
+                        removeIfBlocked(list, i, inner, out, doAds, doLive);
                     } else {
-                        scanAds(e, depth + 1, seen, removed);
+                        scanDeep(e, depth + 1, seen, out, doAds, doLive);
                     }
                 }
             }
@@ -785,12 +833,26 @@ public final class Filter {
             }
             if (v == null) continue;
             if (v instanceof List) {
-                scanAds(v, depth + 1, seen, removed);
+                scanDeep(v, depth + 1, seen, out, doAds, doLive);
             } else {
                 Class<?> vc = v.getClass();
-                if (isAppClass(vc) && !isPhotoObj(v)) scanAds(v, depth + 1, seen, removed);
+                if (isAppClass(vc) && !isPhotoObj(v)) scanDeep(v, depth + 1, seen, out, doAds, doLive);
             }
         }
+    }
+
+    /** 列表第 idx 项（或其内部 QPhoto）是广告/直播则整项删除；返回是否已删除 */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    private static boolean removeIfBlocked(List list, int idx, Object photo, int[] out, boolean doAds, boolean doLive) {
+        if (doAds && isPhotoAd(photo)) {
+            if (removeAt(list, idx)) out[0]++;
+            return true;
+        }
+        if (doLive && isLivePhoto(photo)) {
+            if (removeAt(list, idx)) out[1]++;
+            return true;
+        }
+        return false;
     }
 
     private static boolean isPhotoAdvertisement(Object o) {

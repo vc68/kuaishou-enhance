@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
 
     private Switch mMaster;
     private Switch mAdBlock;
+    private Switch mBlockLive;
     private Switch mSearchLiked;
     private Switch mSearchRelevance;
     private Switch mSearchDedupe;
@@ -53,14 +54,14 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView ver = new TextView(this);
-        ver.setText("v1.0.0  ·  LSPosed 模块（作用域：快手 com.smile.gifmaker）");
+        ver.setText("v1.1.0  ·  LSPosed 模块（作用域：快手 com.smile.gifmaker）");
         ver.setTextSize(13);
         ver.setTextColor(Color.parseColor("#888888"));
         ver.setPadding(0, dp(4), 0, dp(12));
         root.addView(ver);
 
         LinearLayout intro = card();
-        intro.addView(bodyText("功能：\n• 去广告：过滤信息流与搜索结果里的广告视频 / 广告卡\n• 搜索过滤已赞：搜索结果里你点赞过的视频自动隐藏\n• 搜索增强：按搜索词过滤明显不相关的结果、同作者去重、命中词优先\n\n修改开关后约 1 秒内生效，无需重启快手。"));
+        intro.addView(bodyText("功能：\n• 去广告：过滤信息流与搜索结果里的广告视频 / 广告卡\n• 屏蔽直播：信息流 / 搜索结果里的直播卡片自动隐藏\n• 搜索过滤已赞：搜索结果里你点赞过的视频自动隐藏\n• 搜索增强：按搜索词过滤明显不相关的结果、同作者去重、命中词优先\n\n修改开关后约 1 秒内生效，无需重启快手。"));
         root.addView(intro, cardLp(dp(12)));
 
         LinearLayout card1 = card();
@@ -72,8 +73,9 @@ public class MainActivity extends Activity {
         root.addView(card1, cardLp(dp(12)));
 
         LinearLayout card2 = card();
-        card2.addView(sectionTitle("广告与已赞"));
+        card2.addView(sectionTitle("广告 / 直播 / 已赞"));
         mAdBlock = makeSwitch(card2, "去广告", "移除信息流 / 搜索结果里的广告视频与广告卡片（含 mAdFeeds、AD_* 类型卡片）");
+        mBlockLive = makeSwitch(card2, "屏蔽直播", "隐藏信息流 / 搜索结果里的直播卡片（正在直播、直播回放卡、热榜直播等）");
         mSearchLiked = makeSwitch(card2, "搜索过滤已赞", "搜索结果里你已经点赞过的视频自动隐藏；视频卡里部分已赞的只隐藏已赞那条");
         root.addView(card2, cardLp(dp(12)));
 
@@ -106,6 +108,7 @@ public class MainActivity extends Activity {
 
         mMaster.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_MASTER, true));
         mAdBlock.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_AD_BLOCK, true));
+        mBlockLive.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_BLOCK_LIVE, true));
         mSearchLiked.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_SEARCH_LIKED, true));
         mSearchRelevance.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_SEARCH_RELEVANCE, true));
         mSearchDedupe.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_SEARCH_DEDUPE, false));
@@ -123,6 +126,13 @@ public class MainActivity extends Activity {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
                 AppPrefs.setBool(MainActivity.this, AppPrefs.KEY_AD_BLOCK, isChecked);
+                refreshState();
+            }
+        });
+        mBlockLive.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                AppPrefs.setBool(MainActivity.this, AppPrefs.KEY_BLOCK_LIVE, isChecked);
                 refreshState();
             }
         });
@@ -167,7 +177,7 @@ public class MainActivity extends Activity {
 
     private void refreshState() {
         boolean on = mMaster.isChecked();
-        Switch[] subs = new Switch[]{mAdBlock, mSearchLiked, mSearchRelevance, mSearchDedupe, mSearchHitSort, mDebug};
+        Switch[] subs = new Switch[]{mAdBlock, mBlockLive, mSearchLiked, mSearchRelevance, mSearchDedupe, mSearchHitSort, mDebug};
         for (Switch s : subs) {
             s.setEnabled(on);
             s.setAlpha(on ? 1f : 0.4f);
@@ -180,6 +190,7 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder("当前生效：");
         boolean any = false;
         if (mAdBlock.isChecked()) { sb.append("去广告 "); any = true; }
+        if (mBlockLive.isChecked()) { sb.append("屏蔽直播 "); any = true; }
         if (mSearchLiked.isChecked()) { sb.append("过滤已赞 "); any = true; }
         if (mSearchRelevance.isChecked()) { sb.append("相关性过滤 "); any = true; }
         if (mSearchDedupe.isChecked()) { sb.append("同作者去重 "); any = true; }

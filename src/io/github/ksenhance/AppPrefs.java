@@ -7,6 +7,7 @@ public final class AppPrefs {
     public static final String NAME = "settings";
     public static final String KEY_MASTER = "master";
     public static final String KEY_AD_BLOCK = "ad_block";
+    public static final String KEY_BLOCK_LIVE = "block_live";
     public static final String KEY_SEARCH_LIKED = "search_liked";
     public static final String KEY_SEARCH_RELEVANCE = "search_relevance";
     public static final String KEY_SEARCH_DEDUPE = "search_dedupe";

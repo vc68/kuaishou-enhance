@@ -21,6 +21,7 @@ public final class HookConfig {
     private static volatile long sLastRead = -TTL_MS - 1000L;
     private static volatile boolean sMaster = true;
     private static volatile boolean sAdBlock = true;
+    private static volatile boolean sBlockLive = true;
     private static volatile boolean sSearchLiked = true;
     private static volatile boolean sSearchRelevance = true;
     private static volatile boolean sSearchDedupe = false;
@@ -75,6 +76,11 @@ public final class HookConfig {
         return sMaster && sAdBlock;
     }
 
+    public static boolean blockLive() {
+        ensure();
+        return sMaster && sBlockLive;
+    }
+
     public static boolean searchLiked() {
         ensure();
         return sMaster && sSearchLiked;
@@ -104,6 +110,7 @@ public final class HookConfig {
             if (b != null) {
                 sMaster = b.getBoolean("master", true);
                 sAdBlock = b.getBoolean("ad_block", true);
+                sBlockLive = b.getBoolean("block_live", true);
                 sSearchLiked = b.getBoolean("search_liked", true);
                 sSearchRelevance = b.getBoolean("search_relevance", true);
                 sSearchDedupe = b.getBoolean("search_dedupe", false);
