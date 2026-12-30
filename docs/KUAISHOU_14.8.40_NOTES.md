@@ -103,3 +103,38 @@ vzm.j  // n/search/chunk/{path} 的流式 chunk 包装
 - `QPhoto.isLiveStream()` = `mEntity instanceof com.kuaishou.android.model.feed.LiveStreamFeed`（信息流里的直播卡/直播入口预览都用它）；`QPhoto.getLivePreviewModel()`（`com.kuaishou.android.live.model.LivePreviewModel`）非空也视为直播预览；`getLiveStreamId()` / `getLiveStreamIdStr()` / `getLiveBizType()` / `getLiveMainType()` / `isCloseLive()` / `isLiveStreamClip()`（直播切片/回放）可作更细判据。
 - 搜索里 `SearchItemType`：`LIVE_STREAM(1,6)`、`LIVE_RECORD_CARD(1,19)`（直播回放卡）、`TYPE_AD_BRAND_LIVE(1,36)`、`HOT_LIVE_ITEM(1,204)`、`TYPE_GOODS_LIVE_SLICE(1,39)`；`SearchItem.mLivePhoto`（`@c("live") QPhoto`）、`mIsFirstAutoPlayLiveItem`；`SearchResultResponse.mEntryLive`（`@c("entryLive") QPhoto`，直播入口，暂未处理）、`mHasLive`。
 - 菜谱：主 feed / 搜索响应里的直播卡都是 `QPhoto`（`isLiveStream()` 真）或在 `SearchItem` 里带 `mPhoto`/`mLivePhoto` 的直播 QPhoto；通用路径 `filterDeep` 按 `QPhoto.isLiveStream()` 删列表元素（含"包装对象里直接持有 QPhoto 字段"的 wrapper 整项删除）。`isLiveStreamClip()`（普通视频形态的直播切片）不删，避免误伤。
+
+## 8. 视频手势快进/快退（v1.2.0 静态逆向，待真机验证）
+
+### 8.1 播放器
+
+- 视频（信息流 / 详情页 / 搜索视频流）走 `com.kwai.video.wayne.player.main.IWaynePlayer`，实现是 `WaynePlayer`（classes9）。
+- 详情/图片播放器的数据源 `com.kwai.components.playerkit.QPhotoPlayerKitDataSource`（classes3）持有 `x2.a<IWaynePlayer>`，
+  `com.kwai.library.kwaiplayerkit...PlayModule` 也调 `IWaynePlayer.start/pause/seekTo`；内核是 `KwaiMediaPlayer` / `KsMediaPlayerImpl`。
+- `WaynePlayer` 直接声明：`start()`、`pause()`、`stop()`、`seekTo(long)`、`getCurrentPosition()`、`isPlaying()`、`prepareAsync()`、`releaseAsync()`；
+  `getDuration()`、`release()` 在其父类 `_1_AbstractMediaPlayerApiDelegate` 上（公开方法，反射 `getMethod` 可取）。
+- `start()` 内部 `moveToState(..., PlayerState.Playing)`；`pause()` 只有当前状态 ∈ {Playing, Prepared, Preparing} 才生效；
+  `seekTo(j)` 在 innerState 不是 Idle/Error/Released/Stopped 时会走 `super.seekTo`（Paused 状态也可 seek）。
+
+### 8.2 双击点赞入口（hook 点）
+
+14.8.40 里“双击点赞”由各版 Slide 触摸 presenter 的 `PhotosScaleHelpView$d.onDoubleTap(MotionEvent)` 触发：
+循环调用 `st8.a` 监听器的 `x8(float x, float y)`（`x,y` 是相对视频 ScaleHelpView 的坐标）。
+
+| 类 | 说明 |
+|---|---|
+| `com.yxcorp.gifshow.detail.slidev2.presenter.feature.t$e` | slidev2 presenter `t` 的手势内部类（`GestureBiz.VERTICAL_PHOTO`） |
+| `xfh.g$h` | KMP Slide（`KmpSlideComp` 子类 `xfh.g`）的触摸 presenter；单击会发 `NASA_DETAIL_PLAY_PAUSE` |
+| `lfh.r$b` | KMP Slide 另一套触摸 presenter（`lfh.r extends KmpSlideComp`） |
+| `bif.a` | 旧版详情页双击点赞 Presenter（`PresenterV2`，`onDoubleTap(MotionEvent)` → `x8`） |
+
+`st8.a` 的实现（`x8` 真正执行点赞）：`bif.a`、`com.yxcorp.gifshow.detail.slideplay.nasa.vm.presenter.a1`、`...m0`、
+`...SlideClickTriggerRecommendPresenter$f`。`st8.b` 也是 `bif.a` 实现的接口（`onDoubleTap/onSingleTapUp/...`），未找到 invoke-interface 调用点。
+
+### 8.3 触摸分发 & 长按 2 倍速
+
+- 各 Activity 最终都走 `Activity.dispatchTouchEvent`：`HomeActivity`（classes10）→ `GifshowActivity`（classes24）→ `superDispatchTouchEvent` → `Activity.dispatchTouchEvent`；
+  `PhotoDetailActivity`（classes13，extends `SlidePlayActivity`）同样 `super.dispatchTouchEvent`。
+- 长按倍速：`com.yxcorp.gifshow.detail.slidev2.widget.PressControlSpeedFrameLayout`（extends `SlidePlayFrameLayout`）+
+  `olh.f`（`PressControlSpeedHelper`，`GestureDetector.SimpleOnGestureListener.onLongPress`），日志 tag `PressControlSpeedHelper` / `LongPressChecker`。
+- 拖动进度方案选择 `Activity.dispatchTouchEvent` 观察 + 命中横向拖动后补发 `ACTION_CANCEL`（否则已收到的 DOWN 会让快手自己的手势/ViewPager 残留状态）。

@@ -26,6 +26,7 @@ public final class HookConfig {
     private static volatile boolean sSearchRelevance = true;
     private static volatile boolean sSearchDedupe = false;
     private static volatile boolean sSearchHitSort = false;
+    private static volatile boolean sGestureSeek = true;
     private static volatile boolean sDebug = false;
     private static volatile boolean sReadFailLogged = false;
 
@@ -101,6 +102,12 @@ public final class HookConfig {
         return sMaster && sSearchHitSort;
     }
 
+    /** 视频手势快进/快退（双击左右两侧 ±5 秒 + 横向拖动进度） */
+    public static boolean gestureSeek() {
+        ensure();
+        return sMaster && sGestureSeek;
+    }
+
     private static synchronized void refresh(Context ctx, long now) {
         if (now - sLastRead <= TTL_MS) return;
         sLastRead = now;
@@ -115,6 +122,7 @@ public final class HookConfig {
                 sSearchRelevance = b.getBoolean("search_relevance", true);
                 sSearchDedupe = b.getBoolean("search_dedupe", false);
                 sSearchHitSort = b.getBoolean("search_hit_sort", false);
+                sGestureSeek = b.getBoolean("gesture_seek", true);
                 sDebug = b.getBoolean("debug", false);
             }
         } catch (Throwable t) {

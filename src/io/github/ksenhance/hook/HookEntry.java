@@ -138,6 +138,18 @@ public class HookEntry implements IXposedHookLoadPackage {
         } catch (Throwable t) {
             HookLog.log("hook gkm.w search request failed (optional): " + t);
         }
+
+        // 6. 视频手势快进/快退：播放器跟踪（WaynePlayer）+ 双击/拖动触摸手势
+        try {
+            PlayerTracker.install(cl);
+        } catch (Throwable t) {
+            HookLog.log("install PlayerTracker failed: " + t);
+        }
+        try {
+            SeekGesture.install(cl);
+        } catch (Throwable t) {
+            HookLog.log("install SeekGesture failed: " + t);
+        }
     }
 
     @SuppressWarnings("rawtypes")

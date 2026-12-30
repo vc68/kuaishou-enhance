@@ -14,7 +14,7 @@ import java.io.RandomAccessFile;
 /**
  * 供快手进程内的 Hook 代码读写配置与日志（跨进程 ContentProvider.call）。
  * 方法：
- *   get_config  -> Bundle{master, ad_block, block_live, search_liked, search_relevance, search_dedupe, search_hit_sort, debug}
+ *   get_config  -> Bundle{master, ad_block, block_live, search_liked, search_relevance, search_dedupe, search_hit_sort, gesture_seek, debug}
  *   log         -> extras{"msg"} 追加日志
  *   get_logs    -> Bundle{"logs"}
  *   clear_logs  -> 清空日志
@@ -48,6 +48,7 @@ public class ConfigProvider extends ContentProvider {
             b.putBoolean("search_relevance", AppPrefs.getBool(ctx, AppPrefs.KEY_SEARCH_RELEVANCE, true));
             b.putBoolean("search_dedupe", AppPrefs.getBool(ctx, AppPrefs.KEY_SEARCH_DEDUPE, false));
             b.putBoolean("search_hit_sort", AppPrefs.getBool(ctx, AppPrefs.KEY_SEARCH_HIT_SORT, false));
+            b.putBoolean("gesture_seek", AppPrefs.getBool(ctx, AppPrefs.KEY_GESTURE_SEEK, true));
             b.putBoolean("debug", AppPrefs.getBool(ctx, AppPrefs.KEY_DEBUG, false));
             return b;
         }

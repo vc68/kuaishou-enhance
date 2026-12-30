@@ -12,6 +12,7 @@ public final class AppPrefs {
     public static final String KEY_SEARCH_RELEVANCE = "search_relevance";
     public static final String KEY_SEARCH_DEDUPE = "search_dedupe";
     public static final String KEY_SEARCH_HIT_SORT = "search_hit_sort";
+    public static final String KEY_GESTURE_SEEK = "gesture_seek";
     public static final String KEY_DEBUG = "debug_log";
 
     private AppPrefs() {

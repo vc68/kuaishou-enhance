@@ -25,6 +25,7 @@ public class MainActivity extends Activity {
     private Switch mSearchRelevance;
     private Switch mSearchDedupe;
     private Switch mSearchHitSort;
+    private Switch mGestureSeek;
     private Switch mDebug;
     private TextView mState;
 
@@ -54,14 +55,14 @@ public class MainActivity extends Activity {
         root.addView(title);
 
         TextView ver = new TextView(this);
-        ver.setText("v1.1.0  ·  LSPosed 模块（作用域：快手 com.smile.gifmaker）");
+        ver.setText("v1.2.0  ·  LSPosed 模块（作用域：快手 com.smile.gifmaker）");
         ver.setTextSize(13);
         ver.setTextColor(Color.parseColor("#888888"));
         ver.setPadding(0, dp(4), 0, dp(12));
         root.addView(ver);
 
         LinearLayout intro = card();
-        intro.addView(bodyText("功能：\n• 去广告：过滤信息流与搜索结果里的广告视频 / 广告卡\n• 屏蔽直播：信息流 / 搜索结果里的直播卡片自动隐藏\n• 搜索过滤已赞：搜索结果里你点赞过的视频自动隐藏\n• 搜索增强：按搜索词过滤明显不相关的结果、同作者去重、命中词优先\n\n修改开关后约 1 秒内生效，无需重启快手。"));
+        intro.addView(bodyText("功能：\n• 去广告：过滤信息流与搜索结果里的广告视频 / 广告卡\n• 屏蔽直播：信息流 / 搜索结果里的直播卡片自动隐藏\n• 搜索过滤已赞：搜索结果里你点赞过的视频自动隐藏\n• 搜索增强：按搜索词过滤明显不相关的结果、同作者去重、命中词优先\n• 视频手势：双击屏幕左侧快退 5 秒、双击右侧快进 5 秒（中间仍为双击点赞）；在视频上左右拖动可快速快进 / 快退\n\n修改开关后约 1 秒内生效，无需重启快手。"));
         root.addView(intro, cardLp(dp(12)));
 
         LinearLayout card1 = card();
@@ -85,6 +86,11 @@ public class MainActivity extends Activity {
         mSearchDedupe = makeSwitch(card3, "同作者去重", "同一页/后续页里同一作者只保留第一条视频（默认关）");
         mSearchHitSort = makeSwitch(card3, "命中词优先排序", "文案完整包含搜索词的视频排到本页最前面（默认关）");
         root.addView(card3, cardLp(dp(12)));
+
+        LinearLayout cardGesture = card();
+        cardGesture.addView(sectionTitle("视频手势"));
+        mGestureSeek = makeSwitch(cardGesture, "快进 / 快退手势", "双击屏幕左侧 1/3 快退 5 秒、右侧 1/3 快进 5 秒（中间 1/3 保留双击点赞）；在视频画面上左右拖动可按拖动距离快速快进 / 快退（拖动中暂停、松手恢复）");
+        root.addView(cardGesture, cardLp(dp(12)));
 
         LinearLayout card4 = card();
         mDebug = makeSwitch(card4, "详细日志", "排查问题时打开：记录每次搜索请求的关键词、每个搜索响应的处理结果、识别到的响应类型；平时只在真正过滤时记录");
@@ -113,6 +119,7 @@ public class MainActivity extends Activity {
         mSearchRelevance.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_SEARCH_RELEVANCE, true));
         mSearchDedupe.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_SEARCH_DEDUPE, false));
         mSearchHitSort.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_SEARCH_HIT_SORT, false));
+        mGestureSeek.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_GESTURE_SEEK, true));
         mDebug.setChecked(AppPrefs.getBool(this, AppPrefs.KEY_DEBUG, false));
 
         mMaster.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -164,6 +171,13 @@ public class MainActivity extends Activity {
                 refreshState();
             }
         });
+        mGestureSeek.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
+                AppPrefs.setBool(MainActivity.this, AppPrefs.KEY_GESTURE_SEEK, isChecked);
+                refreshState();
+            }
+        });
         mDebug.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
             public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
@@ -177,7 +191,7 @@ public class MainActivity extends Activity {
 
     private void refreshState() {
         boolean on = mMaster.isChecked();
-        Switch[] subs = new Switch[]{mAdBlock, mBlockLive, mSearchLiked, mSearchRelevance, mSearchDedupe, mSearchHitSort, mDebug};
+        Switch[] subs = new Switch[]{mAdBlock, mBlockLive, mSearchLiked, mSearchRelevance, mSearchDedupe, mSearchHitSort, mGestureSeek, mDebug};
         for (Switch s : subs) {
             s.setEnabled(on);
             s.setAlpha(on ? 1f : 0.4f);
@@ -195,6 +209,7 @@ public class MainActivity extends Activity {
         if (mSearchRelevance.isChecked()) { sb.append("相关性过滤 "); any = true; }
         if (mSearchDedupe.isChecked()) { sb.append("同作者去重 "); any = true; }
         if (mSearchHitSort.isChecked()) { sb.append("命中优先 "); any = true; }
+        if (mGestureSeek.isChecked()) { sb.append("手势快进 "); any = true; }
         if (!any) {
             sb.setLength(0);
             sb.append("当前状态：已开启总开关，但功能都未勾选");

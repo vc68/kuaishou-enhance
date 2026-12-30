@@ -2,7 +2,17 @@
 
 ## 1. 制作/构建环境
 
-模块在 **Windows 工作站**上构建（Linux 本机 Mint 没有 JDK / aapt2 / adb）：
+**Linux 构建（v1.2.0 起推荐）**：`build.sh`（bash）等价于 `build.ps1`，工具链解压在 `<workspace>/.cache/tools/`：
+JDK 17（`jdk/jdk-17.0.21.1+2`）、build-tools 35（`bt/android-15`，解压后需 `chmod +x aapt2 zipalign d8 apksigner`）、platform android-35（`plat/android-35/android.jar`）。
+没有这套工具链时直接跑 `tools/setup_linux_toolchain.sh <dest>` 一键下载（JDK17 / build-tools 35 / android-35 / jadx，地址与踩坑见 `docs/REVERSE_PLAYBOOK.md`）。
+```bash
+T=/home/l/WorkBuddy/2026-12-30-22-16-36/.cache/tools
+JAVA_HOME=$T/jdk/jdk-17.0.21.1+2 ANDROID_BUILD_TOOLS=$T/bt/android-15 ANDROID_JAR=$T/plat/android-35/android.jar \
+  ./build.sh   # 产物 dist/KsEnhance-1.2.0.apk（首次会生成 ~/.android/debug.keystore）
+```
+> 签名说明：Linux 生成的 debug keystore 与 Windows 之前用的不同，1.1.0 → 1.2.0 覆盖安装会报签名不一致，需要先卸载旧版模块再装。
+
+另外也可在 **Windows 工作站**上构建（PowerShell 版 `build.ps1`）：
 
 | 工具 | 路径 |
 |---|---|
@@ -20,7 +30,7 @@
 # 在 Linux 上（~/.local/bin 里有 ssh/scp 包装脚本，强制 -F ~/.ssh/config）
 scp -r ks-enhance win10:C:/Users/l/
 ssh win10 'pwsh -NoProfile -ExecutionPolicy Bypass -File C:\Users\l\ks-enhance\build.ps1'
-scp -q win10:C:/Users/l/ks-enhance/dist/KsEnhance-1.0.0.apk ks-enhance/dist/
+scp -q win10:C:/Users/l/ks-enhance/dist/KsEnhance-1.2.0.apk ks-enhance/dist/
 ```
 
 `build.ps1` 流程：javac 编译 `stubs/` → javac 编译 `src/`（bootclasspath=android.jar，classpath=android.jar+stub）→ d8（min-api 28）→ aapt2 link（manifest + assets/xposed_init）→ ZipFile 塞入 classes.dex → zipalign → apksigner（v1+v2）→ verify。
@@ -35,7 +45,7 @@ scp -q win10:C:/Users/l/ks-enhance/dist/KsEnhance-1.0.0.apk ks-enhance/dist/
 
 ```bash
 ADB=/path/to/adb; D=192.168.2.107:5555
-"$ADB" -s $D install -r dist/KsEnhance-1.0.0.apk
+"$ADB" -s $D install -r dist/KsEnhance-1.2.0.apk
 "$ADB" -s $D shell "am force-stop com.smile.gifmaker; sleep 1; monkey -p com.smile.gifmaker -c android.intent.category.LAUNCHER 1"
 ```
 
@@ -63,6 +73,11 @@ adb -s $D shell "content call --uri content://io.github.ksenhance.config --metho
 |---|---|
 | `module loaded: pkg=... proc=com.smile.gifmaker` | 模块注入成功（多进程都会各来一条） |
 | `hooked Gson.fromJson(JsonReader, Type)` / `hooked GsonResponseBodyConverter.convert` / `hooked okhttp3.Request$Builder.build` / `hooked gkm.w.f/g (search request params)` | 各 hook 安装成功；出现 `failed` 即失败 |
+| `hooked player tracker: 3/3 [WaynePlayer KwaiMediaPlayer KsMediaPlayerImpl]` | 播放器跟踪 hook（手势用），`0/3` 说明类名变了 |
+| `hooked Activity lifecycle (top activity tracker)` / `hooked Activity.dispatchTouchEvent (drag seek gesture)` | 拖动进度手势 hook 安装成功 |
+| `hooked double-tap listeners: 4/4 [t$e xfh.g$h lfh.r$b bif.a]` | 双击快进/快退 hook；`4/4` 为全部挂上，变少说明快手改版换了双击入口类 |
+| `gesture double-tap seek dir=forward from=1234 to=6234 dur=30000 ratio=0.78` | 详细日志：双击快进/快退真正触发（ratio=双击位置/屏宽） |
+| `gesture drag start: pos=... dur=... wasPlaying=true` / `gesture drag end: commit=true target=...` | 详细日志：横向拖动进度触发 |
 | `json type=com.xxx src=converter` | 详细日志：每种响应类型首次出现（src 目前实测只有 `converter`，`Gson.fromJson` 没命中过） |
 | `search request keyword=#xxx pcursor= reset=true from=gkm.w.f:new` | 详细日志：主搜索请求的 path/keyword/pcursor |
 | `search scan src=converter ads=0 liked=0 items=20 kw=#xxx class=...SearchResultResponse` | 详细日志：搜索响应被识别但没过滤 |
@@ -94,3 +109,10 @@ adb -s $D shell "content call --uri content://io.github.ksenhance.config --metho
 6. 相关性：换一个长词（如 `红烧肉做法`）搜，看 `irrelevant=N` 是否删掉明显不相干结果、是否误杀（误杀可在模块关「关键词相关性过滤」）。
 7. 屏蔽直播：刷首页信息流（发现/同城）与搜索结果，确认不再出现直播卡；日志出现 `feed filtered ... live=N` 或 `search filtered ... live=N`；在模块里关掉「屏蔽直播」后恢复。
 8. 检查 `logcat -d -b crash | tail` 无 ksenhance 崩溃；列表无错位/空白页异常。
+9. **视频手势（v1.2.0）**：打开「详细日志」，在信息流/详情页播放视频时：
+   - 双击屏幕左侧 1/3：视频快退 5 秒（浮层「快退 5 秒 00:xx / 00:xx」），**不会**变红心/点赞；
+   - 双击右侧 1/3：快进 5 秒；双击中间 1/3：仍然正常点赞；
+   - 在画面中间横向拖动（左拖快退 / 右拖快进，拖满一屏 ≈ 整个视频时长）：拖动时画面跟手跳转、停止拖动后继续播放；
+   - 回归原有手势：单击暂停/继续、长按 2 倍速、上下滑切换视频、双指缩放（图文）、底部进度条拖动都正常；
+   - 日志出现 `hooked player tracker: 3/3`、`hooked Activity.dispatchTouchEvent`、`hooked double-tap listeners: 4/4`，操作后有 `gesture double-tap seek` / `gesture drag start/end`；关掉模块里「快进 / 快退手势」后立即失效。
+   - 若双击没反应：先看日志 `hooked double-tap listeners` 数量；若拖动没反应：看 `hooked player tracker` 与 `hooked Activity.dispatchTouchEvent`，把日志发开发者。

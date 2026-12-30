@@ -4,7 +4,7 @@
 
 ```
 src/io/github/ksenhance/
-├─ MainActivity.java        模块首页（7 个开关，纯原生控件无 androidx）
+├─ MainActivity.java        模块首页（8 个开关，纯原生控件无 androidx）
 ├─ LogActivity.java         查看/清空/复制日志
 ├─ AppPrefs.java            SharedPreferences 封装（模块 App 进程）
 ├─ ConfigProvider.java      content://io.github.ksenhance.config：get_config/log/get_logs/clear_logs
@@ -13,7 +13,11 @@ src/io/github/ksenhance/
    │                        GsonResponseBodyConverter.convert / okhttp3.Request$Builder.build / gkm.w.f|g 五个 hook
    ├─ HookConfig.java       跨进程读开关（800ms 缓存，默认值兜底）
    ├─ HookLog.java          logcat + 异步批量写 ContentProvider 日志
-   └─ Filter.java           全部过滤逻辑（反射工具、模型识别、搜索响应处理、相关性、通用广告递归）
+   ├─ Filter.java           全部过滤逻辑（反射工具、模型识别、搜索响应处理、相关性、通用广告递归）
+   ├─ SeekGesture.java      视频手势快进/快退：双击 ±5s（hook 4 个 onDoubleTap 入口）+ 横向拖动进度
+   │                        （hook Activity.dispatchTouchEvent + 向快手补发 ACTION_CANCEL）+ 浮层提示 + 前台 Activity 记录
+   └─ PlayerTracker.java    播放器跟踪（WaynePlayer / KwaiMediaPlayer / KsMediaPlayerImpl 生命周期 hook，
+                            反射 seekTo/getCurrentPosition/getDuration/isPlaying/pause/start）
 ```
 
 ## 数据流
@@ -44,6 +48,16 @@ GsonResponseBodyConverter.convert 返回 t4n.d 或 vzm.j 或其它模型
 4. `Filter.handleSearchResponse`：在 `mNormalItems` 循环里用 `HookConfig.onlyVideo()` 判断 `mItemType`（`PHOTO`/`ATLAS` 保留，flag=2 的布局项保留）。
 5. `MainActivity.java`：`makeSwitch(...)` + 初始值 + 监听写 AppPrefs + `refreshState()` 加上显示。
 6. 重新构建、安装、强停快手，看日志 `search filtered` 的某个计数是否变化。
+
+## 视频手势速查（v1.2.0）
+
+- 开关：`AppPrefs.KEY_GESTURE_SEEK` → `ConfigProvider` 的 `gesture_seek` → `HookConfig.gestureSeek()`（默认开，受总开关控制）。
+- 双击分区比例：`SeekGesture.LEFT_RATIO / RIGHT_RATIO`（默认 0.35 / 0.65）；快进步长 `SEEK_STEP_MS = 5000`。
+- 拖动灵敏度：`updateDrag` 里 `delta = dx / 屏宽 * 时长`（整屏 = 整个视频）；想更灵敏乘系数即可。
+- 拖动生效纵向区域：`TOP_RATIO = 0.07`、`BOTTOM_RATIO = 0.82`（避开顶部 tab / 底部进度条和导航栏）。
+- 双击入口类名：`SeekGesture.DOUBLE_TAP_CLASSES`（14.8.40：`...slidev2.presenter.feature.t$e`、`xfh.g$h`、`lfh.r$b`、`bif.a`）。
+  它们共同点：`onDoubleTap(MotionEvent)` 里遍历 `st8.a` 监听器调 `x8(x, y)` 完成点赞。
+- 播放器类名：`PlayerTracker` 的 `CLS_WAYNE = com.kwai.video.wayne.player.main.WaynePlayer`。
 
 ## 常见改动点
 
