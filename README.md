@@ -14,6 +14,8 @@
    - 画面中央会短暂显示「快进 5 秒 00:15 / 00:35」这类提示浮层；竖直滑动、单击、长按 2 倍速等原有手势不受影响。
 6. **日志**：模块内「查看运行日志」或 adb 读取，供 AI/开发者排查。
 
+> 📦 **下载安装包**：[Releases 页面](https://github.com/vc68/kuaishou-enhance/releases/latest) → 下载 `KsEnhance-1.2.0.apk`（[直链](https://github.com/vc68/kuaishou-enhance/releases/download/v1.2.0/KsEnhance-1.2.0.apk)）。
+
 > 「我 → 喜欢 / 赞过」等列表不会被过滤（只处理搜索结果响应）。
 
 ## 产物与目录
