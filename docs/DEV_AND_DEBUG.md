@@ -8,9 +8,9 @@ JDK 17（`jdk/jdk-17.0.21.1+2`）、build-tools 35（`bt/android-15`，解压后
 ```bash
 T=/home/l/WorkBuddy/2026-12-30-22-16-36/.cache/tools
 JAVA_HOME=$T/jdk/jdk-17.0.21.1+2 ANDROID_BUILD_TOOLS=$T/bt/android-15 ANDROID_JAR=$T/plat/android-35/android.jar \
-  ./build.sh   # 产物 dist/KsEnhance-1.2.0.apk（首次会生成 ~/.android/debug.keystore）
+  ./build.sh   # 产物 dist/KsEnhance-1.2.0.apk（默认用仓库内 keystore/debug.keystore 签名）
 ```
-> 签名说明：Linux 生成的 debug keystore 与 Windows 之前用的不同，1.1.0 → 1.2.0 覆盖安装会报签名不一致，需要先卸载旧版模块再装。
+> 签名说明：**统一用仓库内 `keystore/debug.keystore`**（证书 SHA-256 `04:5D:3D:79:…:2C`，密码 `android`），`build.sh` 与 `build.ps1` 默认都指向它；任何机器/任何 AI 构建出的包签名一致，可 `adb install -r` 直接覆盖升级。**不要重新生成 keystore**。只有 1.0/1.1（旧 Windows 密钥）→ 1.2.0 需要卸载重装；从 1.2.0 往后都兼容。原因与指纹见 `keystore/README.md`。
 
 另外也可在 **Windows 工作站**上构建（PowerShell 版 `build.ps1`）：
 
@@ -19,7 +19,7 @@ JAVA_HOME=$T/jdk/jdk-17.0.21.1+2 ANDROID_BUILD_TOOLS=$T/bt/android-15 ANDROID_JA
 | JDK 17 | `C:\devtools\jdk-17.0.20.1+1` |
 | Android SDK build-tools 35.0.0 | `C:\devtools\android-sdk\build-tools\35.0.0`（aapt2 / d8.jar / zipalign / apksigner.jar） |
 | Android platform | `C:\devtools\android-sdk\platforms\android-35\android.jar` |
-| debug keystore | `%USERPROFILE%\.android\debug.keystore`（alias `androiddebugkey`，store/key 密码 `android`） |
+| debug keystore | 仓库内 `keystore/debug.keystore`（alias `androiddebugkey`，store/key 密码 `android`；证书 SHA-256 `04:5D:3D:79:…:2C`）——别再用本机 `~/.android` 里的随机 key |
 | adb | `D:\bx\platform-tools\adb.exe` |
 | jadx（可选，反编译） | `D:\AndroidDev\dl\tools\jadx\bin\jadx.bat`（运行前设 `JAVA_HOME=C:\devtools\jdk-17.0.20.1+1`） |
 

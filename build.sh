@@ -6,7 +6,7 @@
 #   ANDROID_BUILD_TOOLS  Android SDK build-tools 35.0.0 目录（aapt2 / d8.jar / zipalign / apksigner.jar）
 #   ANDROID_JAR          android-35 的 android.jar
 #   KS_APK_OUT           输出 APK 文件名（默认 KsEnhance-1.2.0.apk）
-#   KS_KEYSTORE          debug keystore 路径（默认 ~/.android/debug.keystore，不存在会自动用 keytool 生成）
+#   KS_KEYSTORE          debug keystore 路径（默认用仓库内 keystore/debug.keystore！保证所有人/所有机器构建出的包签名一致、可直接覆盖安装）
 #
 # 示例：
 #   JAVA_HOME=/path/to/jdk-17 ANDROID_BUILD_TOOLS=/path/to/build-tools/35.0.0 \
@@ -22,7 +22,13 @@ AJ="${ANDROID_JAR:?请设置 ANDROID_JAR 指向 android-35/android.jar}"
 APK_NAME="${KS_APK_OUT:-KsEnhance-1.2.0.apk}"
 VERSION_CODE="${KS_VERSION_CODE:-3}"
 VERSION_NAME="${KS_VERSION_NAME:-1.2.0}"
-KS="${KS_KEYSTORE:-$HOME/.android/debug.keystore}"
+KS="${KS_KEYSTORE:-$ROOT/keystore/debug.keystore}"
+if [ ! -f "$KS" ] && [ -z "${KS_KEYSTORE:-}" ]; then
+  # 兜底：仓库 keystore 丢了才用本机旧的 ~/.android/debug.keystore（若也没有再生成——但那样签名会变，不能覆盖安装！）
+  if [ -f "$HOME/.android/debug.keystore" ]; then
+    KS="$HOME/.android/debug.keystore"
+  fi
+fi
 
 JAVAC="$JDK/bin/javac"
 JAVA="$JDK/bin/java"
@@ -31,7 +37,8 @@ KEYTOOL="$JDK/bin/keytool"
 [ -x "$BT/aapt2" ] || { echo "aapt2 not found: $BT/aapt2"; exit 1; }
 
 if [ ! -f "$KS" ]; then
-  echo "[0/6] generate debug keystore: $KS"
+  echo "[0/6] WARNING: keystore not found, generating a NEW debug keystore: $KS"
+  echo "      签名会变！已有安装包将无法覆盖安装；请把 keystore/debug.keystore 放回仓库。"
   mkdir -p "$(dirname "$KS")"
   "$KEYTOOL" -genkeypair -keystore "$KS" -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \

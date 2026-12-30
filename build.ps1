@@ -4,7 +4,10 @@ $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $JDK = "C:\devtools\jdk-17.0.20.1+1"
 $BT = "C:\devtools\android-sdk\build-tools\35.0.0"
 $AJ = "C:\devtools\android-sdk\platforms\android-35\android.jar"
-$KS = Join-Path $env:USERPROFILE ".android\debug.keystore"
+# 默认用仓库内的 debug keystore：与 Linux build.sh 完全相同的一把钥匙，
+# 保证 Windows/Linux/任何 AI 打出来的包签名一致，可以直接覆盖安装（不要重新生成！）
+$KS = Join-Path $Root "keystore\debug.keystore"
+if (-not (Test-Path $KS)) { $KS = Join-Path $env:USERPROFILE ".android\debug.keystore" }
 $JAVAC = "$JDK\bin\javac.exe"
 $JAVA = "$JDK\bin\java.exe"
 $APK_NAME = "KsEnhance-1.2.0.apk"

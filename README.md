@@ -28,6 +28,7 @@ ks-enhance/
 ├─ stubs/                        仅编译用的旧版 Xposed API 桩（不打进 APK）
 ├─ build.sh                      Linux 构建脚本（bash：javac + d8 + aapt2 + zipalign + apksigner）
 ├─ build.ps1                     Windows 构建脚本（同上，PowerShell 版）
+├─ keystore/debug.keystore       ★ 全仓库统一签名密钥（所有版本/所有机器/所有 AI 都用它，见 keystore/README.md）
 ├─ docs/
 │  ├─ KUAISHOU_14.8.40_NOTES.md  快手 14.8.40 逆向结论（类/字段/接口/搜索参数/实测修正/手势播放器）
 │  ├─ REVERSE_PLAYBOOK.md        ★ 逆向 & 开发 Playbook（v1.2.0 手势实战总结：定位方法、方案取舍、工具链、踩坑）
@@ -45,8 +46,9 @@ ks-enhance/
 ## 安装 & 启用
 
 1. 安装 `dist/KsEnhance-1.2.0.apk`（adb：`adb -s 192.168.2.107:5555 install -r KsEnhance-1.2.0.apk`）。
-   > 注意：1.1.0 及更早的包用 Windows 的 `~/.android/debug.keystore` 签名，1.2.0 起在 Linux 上用 `build.sh` 本地生成的 debug keystore 签名，
-   > 两者签名不同，**覆盖安装会报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`**：先在平板/手机卸载旧版「快手净化」再装 1.2.0（之后在 LSPosed 里重新启用模块、作用域勾选快手、强停快手重开）。
+   > **签名说明（重要）**：1.2.0 起统一使用仓库内 `keystore/debug.keystore` 签名，后续版本（包括任何 AI / 任何机器打的包）默认都用它，
+   > **可以直接覆盖安装**，无需卸载、不会丢模块设置和 LSPosed 配置。
+   > 只有 1.0.0/1.1.0 老包（Windows `%USERPROFILE%\.android\debug.keystore` 签名）与 1.2.0 不兼容：从 1.1.0 升到 1.2.0 时需先卸载旧版再装 1.2.0，并在 LSPosed 里重新启用模块、勾选作用域「快手」、强停快手重开。详见 `keystore/README.md`。
 2. 打开 **LSPosed 管理器 → 模块 → 快手净化**，打开开关；点进去 **作用域勾选「快手」**（需要极速版再勾快手极速版）。
 3. **强行停止快手**后重新打开（LSPosed 只在进程启动时注入模块）。
 4. 打开「快手净化」App 可按需调整开关（约 1 秒内生效，不用重启快手）。
@@ -130,7 +132,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File build.ps1
 # 输出 dist\KsEnhance-1.2.0.apk
 ```
 
-依赖：JDK 17、Android SDK build-tools 35.0.0、platforms/android-35、`~/.android/debug.keystore`（alias `androiddebugkey`，密码 `android`；`build.sh` 在缺失时会用 keytool 自动生成）。
+依赖：JDK 17、Android SDK build-tools 35.0.0、platforms/android-35；签名密钥**默认直接用仓库里的 `keystore/debug.keystore`**（alias `androiddebugkey`，store/key 密码 `android`，证书 SHA-256 `04:5D:3D:79:…:2C`），`build.sh` / `build.ps1` 都已指向它，**不要重新生成**（换钥匙 = 无法覆盖安装，详见 `keystore/README.md`）。
 
 ## 已知限制
 

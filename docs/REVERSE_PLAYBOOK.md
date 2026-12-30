@@ -107,7 +107,10 @@ ANDROID_JAR=$T/plat/android-35/android.jar \
 # 产物 dist/KsEnhance-1.2.0.apk（versionCode 3）
 ```
 
-- 签名坑：**Windows 旧构建**用 `%USERPROFILE%\.android\debug.keystore`，**Linux `build.sh`** 首次会 keytool 生成 `~/.android/debug.keystore`，两者私钥不同 → 覆盖安装报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。换机器构建前先确认用同一个 keystore（`KS_KEYSTORE` 环境变量可指定）。
+- 签名坑（已彻底解决）：Android 要求同一包名所有版本用**同一把私钥**签名，否则覆盖安装报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`。
+  早期 1.0/1.1 用的是 Windows 本机随机生成的 `%USERPROFILE%\.android\debug.keystore`，而 Linux `build.sh` 首次又生成了另一个 `~/.android/debug.keystore` → 1.1.0→1.2.0 无法覆盖安装（只能卸载重装，且会丢 LSPosed 启用/作用域，需要恢复）。
+  **现在统一用仓库内 `keystore/debug.keystore`**（`build.sh` / `build.ps1` 默认路径），任何机器/任何 AI 打出来的包签名一致、可直接 `install -r` 升级。
+  铁律：**任何时候都不要重新生成 keystore**；换签名 = 必须卸载重装并在 Release 里写明。公开仓库里放 debug keystore 仅适用于此类本地侧载模块，别用于有价值的 App。
 - 装完必须 `am force-stop com.smile.gifmaker` 再开（LSPosed 只在进程启动注入）。
 
 ---

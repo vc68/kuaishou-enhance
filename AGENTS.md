@@ -64,6 +64,7 @@ adb -s 192.168.2.107:5555 shell "content call --uri content://io.github.ksenhanc
 3. **`SearchItem.mCommercialAdKBoxType` 默认值是 `AdKBoxType.UNKNOWN`（非 null）**：不能用“非 null 即广告”，否则整页 20 条全被当广告删光，用户看到“无相关内容”。只有 `AD_CANAL_KBOX` / `AD_TK_KBOX` 才算广告。
 4. **改完必须重装 + 强停快手**：LSPosed 只在进程启动注入；重装后 LSPosed 的启用/作用域配置保留，不用重新勾。
 5. **Xposed 桩签名**：`XposedBridge.hookAllMethods` 返回 `Set<XC_MethodHook.Unhook>`，写错运行期 `NoSuchMethodError` 全部 hook 静默失效。
+5.1 **APK 签名密钥（硬性约束）**：一律用仓库内 `keystore/debug.keystore`（alias `androiddebugkey`，密码 `android`，证书 SHA-256 `04:5D:3D:79:…:2C`）；`build.sh` / `build.ps1` 已默认指向它。**严禁重新生成/更换 keystore**——Android 要求同包名同签名才能覆盖安装，换钥匙用户就必须卸载重装（还会丢 LSPosed 启用/作用域/模块设置）。`v1.2.0`（含 GitHub Release 资产）就是这把钥匙签的。细节见 `keystore/README.md`。
 6. 调试时先打开模块里的「详细日志」（debug=true），日志会有 `json type=... src=...`、`search request keyword=...`、`search scan ...`、`search filtered ... adReasons={...}`。
 7. 过滤是幂等的：同一响应可能被 converter hook 调两次，`Filter` 用 `sLastHandled` 2 秒内同对象去重；去重集合（同作者/同 photoId）在关键词变化或 `pcursor` 为空时清空。
 8. `filterDeep` 不要在 `SearchResultResponse` 上直接跑（走搜索分支）；搜索项内的广告/直播用 `adReason` / `isLiveItem` / `stripAdFromItem`，不要混用。
