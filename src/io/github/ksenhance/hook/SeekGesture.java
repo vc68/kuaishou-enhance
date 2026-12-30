@@ -61,6 +61,15 @@ public final class SeekGesture {
             "lfh.r$b",
             "bif.a"
     };
+    // 另一条双击点赞链路（bik.a GestureDetector → bik.b 点击适配器 → 点赞 presenter.x8）：
+    // 信息流/详情页用 bik.a(GestureDetector) 识别双击后，遍历 DETAIL_TAP_CLICK_ADAPTER 调
+    // bik.b.a(MotionEvent, boolean, int)；bif.a$a 等实现里直接调 x8(x,y) 点赞（不经过 onDoubleTap）。
+    private static final String[] DOUBLE_TAP_ADAPTERS = {
+            "bif.a$a",
+            "com.yxcorp.gifshow.detail.slideplay.nasa.vm.presenter.a1$a",
+            "com.yxcorp.gifshow.detail.slideplay.nasa.vm.presenter.m0$a",
+            "com.yxcorp.gifshow.detail.slideplay.nasa.vm.presenter.SlideClickTriggerRecommendPresenter$g"
+    };
 
     private static final int STATE_IDLE = 0;
     private static final int STATE_WATCH = 1;
@@ -70,6 +79,8 @@ public final class SeekGesture {
     private static final ThreadLocal<Boolean> BYPASS = new ThreadLocal<Boolean>();
 
     private static volatile WeakReference<Activity> sTopActivity;
+    private static volatile long sLastDoubleTapDownTime = -1L;
+    private static volatile long sLastMissLogAt = 0L;
 
     // 触摸状态机（全部在主线程）
     private static int sState = STATE_IDLE;
@@ -167,6 +178,7 @@ public final class SeekGesture {
 
     private static void installDoubleTapHooks(ClassLoader cl) {
         int ok = 0;
+        int total = DOUBLE_TAP_CLASSES.length + DOUBLE_TAP_ADAPTERS.length;
         StringBuilder sb = new StringBuilder();
         for (final String cn : DOUBLE_TAP_CLASSES) {
             try {
@@ -175,7 +187,7 @@ public final class SeekGesture {
                     @Override
                     protected void beforeHookedMethod(MethodHookParam param) {
                         try {
-                            handleDoubleTap(param);
+                            handleDoubleTap(param, "onDoubleTap@" + cn);
                         } catch (Throwable t) {
                             if (HookConfig.debug()) HookLog.log("double-tap hook error: " + t);
                         }
@@ -188,7 +200,29 @@ public final class SeekGesture {
             } catch (Throwable ignored) {
             }
         }
-        HookLog.log("hooked double-tap listeners: " + ok + "/" + DOUBLE_TAP_CLASSES.length
+        for (final String cn : DOUBLE_TAP_ADAPTERS) {
+            try {
+                Class<?> c = cl.loadClass(cn);
+                Set<?> s = XposedBridge.hookAllMethods(c, "a", new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        try {
+                            Object[] a = param.args;
+                            if (a == null || a.length != 3 || !(a[0] instanceof MotionEvent)) return;
+                            handleDoubleTap(param, "tapAdapter@" + cn);
+                        } catch (Throwable t) {
+                            if (HookConfig.debug()) HookLog.log("tap-adapter hook error: " + t);
+                        }
+                    }
+                });
+                if (s != null && !s.isEmpty()) {
+                    ok++;
+                    sb.append(cn).append(' ');
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        HookLog.log("hooked double-tap listeners: " + ok + "/" + total
                 + (sb.length() > 0 ? " [" + sb.toString().trim() + "]" : ""));
     }
 
@@ -215,16 +249,14 @@ public final class SeekGesture {
 
     // ---------------------------------------------------------------- 双击：快进 / 快退
 
-    private static void handleDoubleTap(XC_MethodHook.MethodHookParam param) {
+    private static void handleDoubleTap(XC_MethodHook.MethodHookParam param, String src) {
         if (!HookConfig.gestureSeek()) return;
         Object[] a = param.args;
         if (a == null || a.length < 1 || !(a[0] instanceof MotionEvent)) return;
         MotionEvent ev = (MotionEvent) a[0];
 
         Object p = PlayerTracker.active();
-        if (p == null) return;
-        long dur = PlayerTracker.duration(p);
-        if (dur < 1000L) return; // 直播 / 未就绪
+        long dur = p == null ? -1L : PlayerTracker.duration(p);
 
         Activity act = top();
         int originX = 0;
@@ -253,17 +285,46 @@ public final class SeekGesture {
         float rawX = ev.getRawX();
         if (rawX <= 0f) return;
         float ratio = (rawX - originX) / (float) width;
+
+        if (HookConfig.debug()) {
+            HookLog.log("double-tap hit: src=" + src + " ratio=" + String.format(Locale.US, "%.2f", Float.valueOf(ratio))
+                    + " active=" + (p != null) + " dur=" + dur
+                    + " downTime=" + ev.getDownTime());
+        }
+
+        // 中间区域：原样放行，保留双击点赞
         int dir;
         if (ratio < LEFT_RATIO) dir = -1;
         else if (ratio > RIGHT_RATIO) dir = 1;
-        else return; // 中间区域：原样放行，保留双击点赞
+        else return;
+        if (p == null || dur < 1000L) {
+            // 命中侧边双击区域但当前没有可 seek 的播放器（直播 / 未就绪）：保留原行为（点赞），限频记日志方便排查
+            long now = SystemClock.uptimeMillis();
+            if (now - sLastMissLogAt > 3000L) {
+                sLastMissLogAt = now;
+                HookLog.log("gesture double-tap side-hit but no seekable player: src=" + src + " active=" + (p != null) + " dur=" + dur);
+            }
+            return;
+        }
 
-        long pos = PlayerTracker.position(p);
-        if (pos < 0) pos = 0;
-        long target = pos + dir * SEEK_STEP_MS;
-        if (target < 0) target = 0;
-        if (target > dur) target = dur;
-        if (!PlayerTracker.seekTo(p, target)) return;
+        // 同一次双击手势（同 downTime）可能被多个入口重复回调（如 bik.a 的 onDoubleTap + 连击分支）：
+        // 只 seek 一次，后续重复回调只负责跳过原点赞逻辑
+        long downTime = ev.getDownTime();
+        boolean dup = (downTime == sLastDoubleTapDownTime);
+        if (!dup) {
+            long pos = PlayerTracker.position(p);
+            if (pos < 0) pos = 0;
+            long target = pos + dir * SEEK_STEP_MS;
+            if (target < 0) target = 0;
+            if (target > dur) target = dur;
+            if (!PlayerTracker.seekTo(p, target)) return;
+            sLastDoubleTapDownTime = downTime;
+            String text = (dir > 0 ? "快进 5 秒  " : "快退 5 秒  ") + fmtTime(target) + " / " + fmtTime(dur);
+            HookLog.log("gesture double-tap seek src=" + src + " dir=" + (dir > 0 ? "forward" : "back")
+                    + " from=" + pos + " to=" + target + " dur=" + dur
+                    + " ratio=" + String.format(Locale.US, "%.2f", Float.valueOf(ratio)));
+            showOverlay(act, text, 700L);
+        }
 
         // 跳过原来的双击点赞
         Class<?> rt = void.class;
@@ -275,14 +336,6 @@ public final class SeekGesture {
         else if (rt == boolean.class) param.setResult(Boolean.FALSE);
         else if (rt == int.class) param.setResult(Integer.valueOf(0));
         else param.setResult(null);
-
-        String text = (dir > 0 ? "快进 5 秒  " : "快退 5 秒  ") + fmtTime(target) + " / " + fmtTime(dur);
-        if (HookConfig.debug()) {
-            HookLog.log("gesture double-tap seek dir=" + (dir > 0 ? "forward" : "back")
-                    + " from=" + pos + " to=" + target + " dur=" + dur
-                    + " ratio=" + String.format(Locale.US, "%.2f", Float.valueOf(ratio)));
-        }
-        showOverlay(act, text, 700L);
     }
 
     // ---------------------------------------------------------------- 触摸状态机：拖动进度
@@ -315,7 +368,9 @@ public final class SeekGesture {
 
             ViewConfiguration vc = ViewConfiguration.get(act);
             sTouchSlop = Math.max(1f, (float) vc.getScaledTouchSlop());
-            sDragStartSlop = Math.max(sTouchSlop * 2.0f, dp(act, 18));
+            // 拖动接管阈值必须 <= 快手自己的横向滑动阈值（ViewConfiguration touchSlop）：
+            // 同一条 MOVE 事件我们先于 App 处理，超过 touchSlop 立刻接管并补发 CANCEL，App 还没来得及开始横滑
+            sDragStartSlop = sTouchSlop;
             sDragMaxMs = (long) vc.getLongPressTimeout() + 50L;
             sDownX = x;
             sDownY = y;
@@ -345,13 +400,13 @@ public final class SeekGesture {
                 float adx = Math.abs(dx);
                 float ady = Math.abs(dy);
                 long held = ev.getEventTime() - ev.getDownTime();
-                if (adx > sDragStartSlop && adx > ady * 1.3f && held <= sDragMaxMs) {
+                if (adx >= sDragStartSlop && adx > ady * 1.15f && held <= sDragMaxMs) {
                     if (startDrag(act, ev)) return true;
                     sState = STATE_IDLE;
                     return false;
                 }
-                if (ady > sTouchSlop * 1.3f || adx > sDragStartSlop || held > sDragMaxMs) {
-                    sState = STATE_IDLE; // 竖直滑动 / 长按：不再拦截
+                if (ady > sTouchSlop * 1.15f || adx >= sDragStartSlop || held > sDragMaxMs) {
+                    sState = STATE_IDLE; // 竖直滑动 / 斜向 / 长按：不再拦截，交给快手
                 }
                 return false;
             }
@@ -405,13 +460,12 @@ public final class SeekGesture {
         sDragText = null;
         sDragWasPlaying = PlayerTracker.isPlaying(p);
         sDragWidth = Math.max(1f, (float) sWidth);
+        sState = STATE_DRAG; // 关键：进来就切到 DRAG，后续 MOVE/UP 不会再回到 WATCH 分支
 
-        // 取消快手自己的手势（DOWN 已经放给它了，补一个 CANCEL 复位其触摸状态 / 防止误触发翻页）
+        // 取消快手自己的手势（DOWN 已经放给它了，补一个 CANCEL 复位其触摸状态 / 防止误触发原本的横滑）
         sendCancel(act, ev);
         if (sDragWasPlaying) PlayerTracker.pause(p);
-        if (HookConfig.debug()) {
-            HookLog.log("gesture drag start: pos=" + pos + " dur=" + dur + " wasPlaying=" + sDragWasPlaying);
-        }
+        HookLog.log("gesture drag start: pos=" + pos + " dur=" + dur + " wasPlaying=" + sDragWasPlaying);
         updateDrag(act, ev);
         return true;
     }
@@ -456,9 +510,8 @@ public final class SeekGesture {
                 }
             } catch (Throwable ignored) {
             }
-            if (HookConfig.debug()) {
-                HookLog.log("gesture drag end: commit=" + commit + " target=" + sDragTarget + " dur=" + sDragDur);
-            }
+            HookLog.log("gesture drag end: commit=" + commit + " target=" + sDragTarget + " dur=" + sDragDur
+                    + " seeked=" + sDragSeeked + " resumed=" + (sDragWasPlaying ? 1 : 0));
             if (sDragText != null) showOverlay(act, sDragText, 450L);
         }
         sDragText = null;

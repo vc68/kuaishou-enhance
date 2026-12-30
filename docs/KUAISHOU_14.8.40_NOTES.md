@@ -104,7 +104,7 @@ vzm.j  // n/search/chunk/{path} 的流式 chunk 包装
 - 搜索里 `SearchItemType`：`LIVE_STREAM(1,6)`、`LIVE_RECORD_CARD(1,19)`（直播回放卡）、`TYPE_AD_BRAND_LIVE(1,36)`、`HOT_LIVE_ITEM(1,204)`、`TYPE_GOODS_LIVE_SLICE(1,39)`；`SearchItem.mLivePhoto`（`@c("live") QPhoto`）、`mIsFirstAutoPlayLiveItem`；`SearchResultResponse.mEntryLive`（`@c("entryLive") QPhoto`，直播入口，暂未处理）、`mHasLive`。
 - 菜谱：主 feed / 搜索响应里的直播卡都是 `QPhoto`（`isLiveStream()` 真）或在 `SearchItem` 里带 `mPhoto`/`mLivePhoto` 的直播 QPhoto；通用路径 `filterDeep` 按 `QPhoto.isLiveStream()` 删列表元素（含"包装对象里直接持有 QPhoto 字段"的 wrapper 整项删除）。`isLiveStreamClip()`（普通视频形态的直播切片）不删，避免误伤。
 
-## 8. 视频手势快进/快退（v1.2.0 静态逆向，待真机验证）
+## 8. 视频手势快进/快退（v1.2.0 新增；v1.2.2 真机验证通过，2026-12-30）
 
 ### 8.1 播放器
 
@@ -138,3 +138,34 @@ vzm.j  // n/search/chunk/{path} 的流式 chunk 包装
 - 长按倍速：`com.yxcorp.gifshow.detail.slidev2.widget.PressControlSpeedFrameLayout`（extends `SlidePlayFrameLayout`）+
   `olh.f`（`PressControlSpeedHelper`，`GestureDetector.SimpleOnGestureListener.onLongPress`），日志 tag `PressControlSpeedHelper` / `LongPressChecker`。
 - 拖动进度方案选择 `Activity.dispatchTouchEvent` 观察 + 命中横向拖动后补发 `ACTION_CANCEL`（否则已收到的 DOWN 会让快手自己的手势/ViewPager 残留状态）。
+
+### 8.4 真机验证补充：信息流真正的双击点赞链路（v1.2.1/v1.2.2）
+
+- 真机日志（v1.2.0）显示 4 个 `onDoubleTap` hook 全挂上了但信息流双击仍走点赞 → 说明信息流不是走 `PhotosScaleHelpView.d.onDoubleTap`。
+- 用 `tools/findref.py ks.apk all '^Lbik/b;$' '^a$'` 反查 `bik.b.a` 的调用点（`gif/a`、`jjh/a7`、`jjh/b7`、`jjh/c7`、`jjh/e5`），再反编译 `gif.c` + `bik.a`（classes17）得到实际链路：
+
+  ```
+  ScaleHelpView（视频层）
+    └─ bik.a  (classes17，自定义 GestureDetector 包装；gif.d / hhh.h 继承它)
+         ├─ onDoubleTap(MotionEvent)  → c(ev, false, count)  → Set<bik.a.c>
+         ├─ onSingleTapUp（连击分支） → c(ev, true, count)   → Set<bik.a.c>
+         └─ onSingleTapConfirmed      → d(ev, true)         → Set<bik.a.e>（单击）
+   gif.c (PresenterV2, ScaleHelpView id 2131308052)
+     └─ 把 List<bik.b>（DI 名 "DETAIL_TAP_CLICK_ADAPTER"）包装成 bik.a.c：
+          each bik.b.a(MotionEvent, boolean z, int count)
+   bik.b 的实现（真正点赞）：
+     bif/a$a                 → bif.a.x8(ev.getX(), ev.getY())（旧详情/信息流）
+     nasa.vm.presenter.a1$a  → a1.x8(...)  ← 真机日志里命中的就是它（tapAdapter@...a1$a）
+     nasa.vm.presenter.m0$a  → m0.x8(...)
+     SlideClickTriggerRecommendPresenter$g
+     hif/r$e 只重写 c()（长按），不用挂
+  ```
+- 结论：**双击要同时挂两套入口**：`onDoubleTap(MotionEvent)`（slidev2 / KMP 触摸 presenter / 旧 bif.a）和 `bik.b.a(MotionEvent, boolean, int)` 适配器（信息流实际链路）。区域判断用 `MotionEvent.getRawX()` 都对。
+- 同一次双击会被回调多次（`onDoubleTap` 的 z=false,count=2，以及 UP 时连击分支的 z=true,count=3），用 `MotionEvent.getDownTime()` 去重，只 seek 一次，后续重复回调只 `setResult` 跳过点赞。
+- 真机日志样例（v1.2.2，2026-12-30）：
+  `gesture double-tap seek src=tapAdapter@com.yxcorp.gifshow.detail.slideplay.nasa.vm.presenter.a1$a dir=forward from=1139 to=6139 dur=7800 ratio=0.82`
+  `gesture drag start: pos=3925 dur=7300 wasPlaying=true`
+  `gesture drag end: commit=true target=4302 dur=7300 seeked=4302 resumed=1`
+- 拖动踩坑（已在 v1.2.2 修复）：
+  1) `startDrag` 忘了 `sState = STATE_DRAG` → MOVE 每次重进 `startDrag`、UP 落到 WATCH 分支直接被放行 → `finishDrag` 不执行（浮层不自动消失、不恢复播放、原横滑被触发）；
+  2) 接管阈值设成 18dp > 系统 touchSlop → 快手原生横滑先开始（偶尔误触发）。改成 `touchSlop`、方向比 `|dx| > 1.15|dy|`，同一条 MOVE 事件我们先于 App 处理并补发 `ACTION_CANCEL` 即可稳定接管。

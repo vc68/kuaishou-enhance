@@ -8,6 +8,7 @@ import android.util.Log;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.LinkedBlockingQueue;
 
@@ -20,6 +21,9 @@ public final class HookLog {
     private static final Uri URI = Uri.parse("content://io.github.ksenhance.config");
     private static final LinkedBlockingQueue<String> QUEUE = new LinkedBlockingQueue<>();
 
+    /** Application.onCreate 之前（module loaded / 各 hook 安装日志）先缓存在这里，init 后统一刷进队列 */
+    private static final ArrayList<String> PENDING = new ArrayList<String>();
+
     private static volatile Context sCtx;
     private static volatile boolean sStarted = false;
 
@@ -31,6 +35,12 @@ public final class HookLog {
         if (sStarted) return;
         synchronized (HookLog.class) {
             if (sStarted) return;
+            synchronized (PENDING) {
+                for (int i = 0; i < PENDING.size(); i++) {
+                    QUEUE.offer(PENDING.get(i));
+                }
+                PENDING.clear();
+            }
             sStarted = true;
             Thread t = new Thread(new Runnable() {
                 @Override
@@ -49,10 +59,19 @@ public final class HookLog {
             Log.i(TAG, msg);
         } catch (Throwable ignored) {
         }
-        if (!sStarted) return;
+        String line = now() + " " + msg;
+        if (!sStarted) {
+            // 进程刚启动时（Application.onCreate 之前）先缓存，init 后补写进日志文件
+            synchronized (PENDING) {
+                if (!sStarted) {
+                    if (PENDING.size() < 200) PENDING.add(line);
+                    return;
+                }
+            }
+        }
         try {
             if (QUEUE.size() > 4000) QUEUE.poll();
-            QUEUE.offer(now() + " " + msg);
+            QUEUE.offer(line);
         } catch (Throwable ignored) {
         }
     }

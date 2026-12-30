@@ -75,9 +75,10 @@ adb -s $D shell "content call --uri content://io.github.ksenhance.config --metho
 | `hooked Gson.fromJson(JsonReader, Type)` / `hooked GsonResponseBodyConverter.convert` / `hooked okhttp3.Request$Builder.build` / `hooked gkm.w.f/g (search request params)` | 各 hook 安装成功；出现 `failed` 即失败 |
 | `hooked player tracker: 3/3 [WaynePlayer KwaiMediaPlayer KsMediaPlayerImpl]` | 播放器跟踪 hook（手势用），`0/3` 说明类名变了 |
 | `hooked Activity lifecycle (top activity tracker)` / `hooked Activity.dispatchTouchEvent (drag seek gesture)` | 拖动进度手势 hook 安装成功 |
-| `hooked double-tap listeners: 4/4 [t$e xfh.g$h lfh.r$b bif.a]` | 双击快进/快退 hook；`4/4` 为全部挂上，变少说明快手改版换了双击入口类 |
-| `gesture double-tap seek dir=forward from=1234 to=6234 dur=30000 ratio=0.78` | 详细日志：双击快进/快退真正触发（ratio=双击位置/屏宽） |
-| `gesture drag start: pos=... dur=... wasPlaying=true` / `gesture drag end: commit=true target=...` | 详细日志：横向拖动进度触发 |
+| `hooked double-tap listeners: 8/8 [...]` | 双击快进/快退 hook（4 个 onDoubleTap + 4 个 bik.b 适配器）；变少说明快手改版换了双击入口类 |
+| `gesture double-tap seek src=... dir=forward from=1234 to=6234 dur=30000 ratio=0.78` | 双击快进/快退真正触发（始终记录；`src` 显示命中的入口，如 `tapAdapter@...a1$a`；ratio=双击位置/屏宽） |
+| `gesture double-tap side-hit but no seekable player: src=... active=.. dur=..` | 命中了侧边双击区域但当前没有可 seek 的播放器（直播/未就绪），限频 3 秒记一次 |
+| `gesture drag start: pos=2160 dur=7300 wasPlaying=true` / `gesture drag end: commit=true target=2554 dur=7300 seeked=2554 resumed=1` | 横向拖动进度（始终记录）；正常应成对出现、`resumed=1`（拖动前在播放） |
 | `json type=com.xxx src=converter` | 详细日志：每种响应类型首次出现（src 目前实测只有 `converter`，`Gson.fromJson` 没命中过） |
 | `search request keyword=#xxx pcursor= reset=true from=gkm.w.f:new` | 详细日志：主搜索请求的 path/keyword/pcursor |
 | `search scan src=converter ads=0 liked=0 items=20 kw=#xxx class=...SearchResultResponse` | 详细日志：搜索响应被识别但没过滤 |
@@ -109,10 +110,11 @@ adb -s $D shell "content call --uri content://io.github.ksenhance.config --metho
 6. 相关性：换一个长词（如 `红烧肉做法`）搜，看 `irrelevant=N` 是否删掉明显不相干结果、是否误杀（误杀可在模块关「关键词相关性过滤」）。
 7. 屏蔽直播：刷首页信息流（发现/同城）与搜索结果，确认不再出现直播卡；日志出现 `feed filtered ... live=N` 或 `search filtered ... live=N`；在模块里关掉「屏蔽直播」后恢复。
 8. 检查 `logcat -d -b crash | tail` 无 ksenhance 崩溃；列表无错位/空白页异常。
-9. **视频手势（v1.2.0）**：打开「详细日志」，在信息流/详情页播放视频时：
+9. **视频手势（v1.2.0 新增，v1.2.2 已真机验证通过）**：在信息流/详情页播放视频时：
    - 双击屏幕左侧 1/3：视频快退 5 秒（浮层「快退 5 秒 00:xx / 00:xx」），**不会**变红心/点赞；
    - 双击右侧 1/3：快进 5 秒；双击中间 1/3：仍然正常点赞；
    - 在画面中间横向拖动（左拖快退 / 右拖快进，拖满一屏 ≈ 整个视频时长）：拖动时画面跟手跳转、停止拖动后继续播放；
    - 回归原有手势：单击暂停/继续、长按 2 倍速、上下滑切换视频、双指缩放（图文）、底部进度条拖动都正常；
-   - 日志出现 `hooked player tracker: 3/3`、`hooked Activity.dispatchTouchEvent`、`hooked double-tap listeners: 4/4`，操作后有 `gesture double-tap seek` / `gesture drag start/end`；关掉模块里「快进 / 快退手势」后立即失效。
+   - 日志出现 `hooked player tracker: 3/3`、`hooked Activity.dispatchTouchEvent`、`hooked double-tap listeners: 8/8`；拖动应成对出现 `gesture drag start` / `gesture drag end: commit=true ... resumed=1`，双击出现 `gesture double-tap seek src=...`；关掉模块里「快进 / 快退手势」后立即失效。
+   - 已实测记录（2026-12-30）：9 次拖动全部 `commit=true / resumed=1`、4 次双击 `tapAdapter@...a1$a` 正常；浮层自动消失、无原横滑误触。
    - 若双击没反应：先看日志 `hooked double-tap listeners` 数量；若拖动没反应：看 `hooked player tracker` 与 `hooked Activity.dispatchTouchEvent`，把日志发开发者。

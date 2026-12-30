@@ -35,7 +35,7 @@ python3 tools/sig.py ks.apk classes9.dex 'Lcom/kwai/video/player/IMediaPlayer;'
 
 **经验**：`hookAllMethods(cls, name)` 只扫描该类**自己声明**的方法；父类方法（如 `getDuration`）要么 hook 父类（`_1_AbstractMediaPlayerApiDelegate`），要么运行期反射 `p.getClass().getMethod(name)`（public 继承方法能取到）。本次 player 操作全部走反射，省去编译期依赖。
 
-### 1.2 找「双击点赞」入口
+### 1.2 找「双击点赞」入口（v1.2.1 补充：有两套链路！）
 
 1. `scan.py ks.apk str 'double_click|double_tap'` → 只有字符串常量，没有直接引用（日志事件名/资源名），**不要在这条路上死磕**；
 2. 换思路：`awk -F'\t' '$4 ~ /onDoubleTap/ {print}' all_methods.tsv | grep 快手包名` → 得到几十个候选（大部分是图片缩放/doodle）；
@@ -135,8 +135,33 @@ ANDROID_JAR=$T/plat/android-35/android.jar \
 
 ---
 
-## 5. 本次未完成的验证（设备离线）
+## 5. 真机验证记录
 
-- 平板 `192.168.2.107:5555` 不在线（不在 ARP 表），v1.2.0 **未真机验证**；
-- 上线后按 `docs/DEV_AND_DEBUG.md` 第 6 节第 9 项回归；如双击不生效先看 `hooked double-tap listeners` 是否 4/4，必要时用 `scan.py cls 'Slide.*Presenter'` + `findref.py` 重新找 `st8.a` 入口；
-- 相关类名/方法名是 14.8.40 混淆名，快手册升级需重找（`SeekGesture.DOUBLE_TAP_CLASSES`、`PlayerTracker` 的类名常量都集中在文件顶部）。
+- 2026-12-30 设备 `192.168.2.107:5555`（TB371FC，Android 13，快手 14.8.40.50567）：
+  - v1.2.0：拖动可 seek，但双击仍点赞（原因见 §6.1）；拖动浮层不消失/偶发原横滑（§6.2）。
+  - v1.2.1：补挂 `bik.b` 适配器后双击左右 ±5 秒、中间点赞均正常（日志 `src=tapAdapter@...a1$a`）。
+  - v1.2.2：修状态机与阈值后，9 次拖动全部 `commit=true / resumed=1`、浮层自动消失、无原横滑误触；4 次双击正常。
+- 相关类名/方法名是 14.8.40 混淆名，快手册升级需重找（`SeekGesture.DOUBLE_TAP_CLASSES` / `DOUBLE_TAP_ADAPTERS`、`PlayerTracker` 的类名常量都集中在文件顶部）。
+
+---
+
+## 6. 真机验证后的追加经验（v1.2.1 / v1.2.2，2026-12-30）
+
+### 6.1 双击点赞有两套链路，别只挂一套
+- 第一版只挂了 4 个 `onDoubleTap(MotionEvent)`（slidev2 / KMP presenter / 旧 `bif.a`），启动日志 `4/4` 全成功，但**信息流双击仍然点赞**。
+- 真机定位后补上的第二套链路：`bik.a`（classes17，自定义 GestureDetector 包装）双击 → `bik.b.a(MotionEvent, boolean, int)` 点击适配器（DI 名 `DETAIL_TAP_CLICK_ADAPTER`）→ `x8()` 点赞。适配器实现类：`bif.a$a`、`nasa.a1$a`(真机命中)、`nasa.m0$a`、`SlideClickTriggerRecommendPresenter$g`。
+- `findref.py ks.apk all '^Lbik/b;$' '^a$'` 一秒找到调用方；`Lgif/c`（PresenterV2）把 `List<bik.b>` 绑到 `bik.a` 上；`gif.c` 里 `ScaleHelpView id=2131308052` 可对上 `bif.a`。
+- 同一次双击会回调多次（`onDoubleTap` + UP 连击分支），用 `ev.getDownTime()` 去重，避免一次双击 seek 两次。
+- 教训：**hook 安装成功 ≠ 走的就是这条路**；先加"命中即打日志"，再看真机日志里 `src=` 是哪个入口。
+
+### 6.2 手势状态机的两个坑（v1.2.2 修复）
+1. `startDrag()` 里忘了 `sState = STATE_DRAG`：后续 MOVE 仍进 WATCH 分支反复 startDrag，UP 时直接放行 → `finishDrag` 永远不执行 → 浮层不自动隐藏、视频不恢复播放、提前放行的 UP 还可能触发原横滑。**凡是状态机，进入新状态的第一行就赋值，别依赖调用方**。
+2. 接管阈值（18dp）比系统 `touchSlop`（~8dp）大：App 的原生横滑（ViewPager/侧滑）在更小的位移就开始了，等我们接管时已晚。接管阈值必须 ≤ `ViewConfiguration.getScaledTouchSlop()`，并且同一条 MOVE 事件我们（`Activity.dispatchTouchEvent` before）先于 App 处理，直接消费并给它补 `ACTION_CANCEL`。
+
+### 6.3 日志基础设施
+- `HookLog` 已改成：`Application.onCreate` 之前的日志先缓存，init 后补写进 `hook.log`（否则 `module loaded` / `hooked ...` 只进 logcat 很快被快手冲掉，排查时看不到 hook 安装数量）。
+- 关键手势日志（`gesture drag start/end`、`gesture double-tap seek src=...`）改成始终记录，不依赖 debug 开关；失败/异常路径限频记录。
+
+### 6.4 签名与覆盖安装（已落地）
+- 统一用仓库 `keystore/debug.keystore` 后，`adb install -r dist/KsEnhance-1.2.1.apk` 从 1.2.0 直接覆盖成功，LSPosed 启用状态/作用域全部保留——**以后再也不用卸载重装**。
+- 改版本只改 `AndroidManifest.xml`、`build.sh`、`build.ps1`、`MainActivity` 里的版本字符串即可。

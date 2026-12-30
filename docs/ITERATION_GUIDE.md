@@ -55,8 +55,11 @@ GsonResponseBodyConverter.convert 返回 t4n.d 或 vzm.j 或其它模型
 - 双击分区比例：`SeekGesture.LEFT_RATIO / RIGHT_RATIO`（默认 0.35 / 0.65）；快进步长 `SEEK_STEP_MS = 5000`。
 - 拖动灵敏度：`updateDrag` 里 `delta = dx / 屏宽 * 时长`（整屏 = 整个视频）；想更灵敏乘系数即可。
 - 拖动生效纵向区域：`TOP_RATIO = 0.07`、`BOTTOM_RATIO = 0.82`（避开顶部 tab / 底部进度条和导航栏）。
-- 双击入口类名：`SeekGesture.DOUBLE_TAP_CLASSES`（14.8.40：`...slidev2.presenter.feature.t$e`、`xfh.g$h`、`lfh.r$b`、`bif.a`）。
-  它们共同点：`onDoubleTap(MotionEvent)` 里遍历 `st8.a` 监听器调 `x8(x, y)` 完成点赞。
+- 双击入口（两条链路，共 8 个 hook，启动日志 `hooked double-tap listeners: 8/8`）：
+  1. `SeekGesture.DOUBLE_TAP_CLASSES`：`onDoubleTap(MotionEvent)` —— `...slidev2.presenter.feature.t$e`、`xfh.g$h`、`lfh.r$b`、`bif.a`（共同点：内部遍历 `st8.a` 监听器调 `x8(x, y)` 点赞）；
+  2. `SeekGesture.DOUBLE_TAP_ADAPTERS`：**信息流实际链路** `bik.b.a(MotionEvent, boolean, int)` —— `bif.a$a`、`nasa.a1$a`、`nasa.m0$a`、`SlideClickTriggerRecommendPresenter$g`（由 `bik.a`(GestureDetector) 双击回调，适配器里直接调点赞 presenter 的 `x8`）。
+  同一次双击可能被回调多次（onDoubleTap + 连击分支），`handleDoubleTap` 用 `ev.getDownTime()` 去重：只 seek 一次。
+- 拖动阈值/状态：接管阈值 `sDragStartSlop = touchSlop`（必须 ≤ 快手自己的横滑阈值，否则会先触发原生横滑）；`startDrag` 里必须立刻 `sState = STATE_DRAG`（否则松手不走 `finishDrag`，浮层不消失、不恢复播放），方向判断 `|dx| > 1.15|dy|`。
 - 播放器类名：`PlayerTracker` 的 `CLS_WAYNE = com.kwai.video.wayne.player.main.WaynePlayer`。
 
 ## 常见改动点

@@ -5,7 +5,7 @@
 #   JAVA_HOME            JDK 17（需含 javac / keytool）
 #   ANDROID_BUILD_TOOLS  Android SDK build-tools 35.0.0 目录（aapt2 / d8.jar / zipalign / apksigner.jar）
 #   ANDROID_JAR          android-35 的 android.jar
-#   KS_APK_OUT           输出 APK 文件名（默认 KsEnhance-1.2.0.apk）
+#   KS_APK_OUT           输出 APK 文件名（默认 KsEnhance-1.2.2.apk）
 #   KS_KEYSTORE          debug keystore 路径（默认用仓库内 keystore/debug.keystore！保证所有人/所有机器构建出的包签名一致、可直接覆盖安装）
 #
 # 示例：
@@ -19,9 +19,9 @@ cd "$ROOT"
 JDK="${JAVA_HOME:?请设置 JAVA_HOME 指向 JDK 17}"
 BT="${ANDROID_BUILD_TOOLS:?请设置 ANDROID_BUILD_TOOLS 指向 Android build-tools 35.0.0}"
 AJ="${ANDROID_JAR:?请设置 ANDROID_JAR 指向 android-35/android.jar}"
-APK_NAME="${KS_APK_OUT:-KsEnhance-1.2.0.apk}"
-VERSION_CODE="${KS_VERSION_CODE:-3}"
-VERSION_NAME="${KS_VERSION_NAME:-1.2.0}"
+APK_NAME="${KS_APK_OUT:-KsEnhance-1.2.2.apk}"
+VERSION_CODE="${KS_VERSION_CODE:-5}"
+VERSION_NAME="${KS_VERSION_NAME:-1.2.2}"
 KS="${KS_KEYSTORE:-$ROOT/keystore/debug.keystore}"
 if [ ! -f "$KS" ] && [ -z "${KS_KEYSTORE:-}" ]; then
   # 兜底：仓库 keystore 丢了才用本机旧的 ~/.android/debug.keystore（若也没有再生成——但那样签名会变，不能覆盖安装！）
